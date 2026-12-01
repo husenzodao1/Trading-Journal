@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="tg">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; background: #14171D; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+  #c { position: absolute; inset: 0; }
+</style>
+<script src="lightweight-charts.js"></script>
+</head>
+<body>
+<div id="c"></div>
+<script>
+  // Пули чарт: Kotlin → setPayload(json); JS → Android.onTap(json)
+  var chart = LightweightCharts.createChart(document.getElementById('c'), {
+    layout: { background: { type: 'solid', color: '#14171D' }, textColor: '#7E8594', fontFamily: 'monospace', fontSize: 10, attributionLogo: false },
+    grid: { vertLines: { color: '#1A1E26' }, horzLines: { color: '#1A1E26' } },
+    crosshair: { mode: LightweightCharts.CrosshairMode.Hidden },
+    rightPriceScale: { borderColor: '#22262F', scaleMargins: { top: 0.14, bottom: 0.14 } },
+    timeScale: { borderColor: '#22262F', timeVisible: true, secondsVisible: false, rightOffset: 6 },
+    handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
+    handleScale: { axisPressedMouseMove: true, mouseWheel: true, pinch: true }
+  });
+  var series = chart.addCandlestickSeries({ upColor: '#3ECF8E', downColor: '#E05A5A', borderUpColor: '#3ECF8E', borderDownColor: '#E05A5A', wickUpColor: '#3ECF8E', wickDownColor: '#E05A5A', priceLineVisible: false });
+  var state = { candles: [], trade: null, levels: false, visible: null, decimals: 2 };
+  var lines = [];
+
+  function idxAt(list, ts) { var i = -1; for (var k = 0; k < list.length; k++) if (list[k].time <= ts) i = k; return i; }
+  function render() {
+    var vis = state.visible == null ? state.candles : state.candles.slice(0, state.visible);
+    series.applyOptions({ priceFormat: { type: 'price', precision: state.decimals, minMove: 1 / Math.pow(10, state.decimals) } });
+    series.setData(vis);
+    lines.forEach(function (l) { try { series.removePriceLine(l); } catch (e) {} });
+    lines = [];
+    var markers = [], t = state.trade;
+    if (t && vis.length) {
+      var last = vis[vis.length - 1].time, step = vis.length > 1 ? last - vis[vis.length - 2].time : 60;
+      var ei = idxAt(vis, t.openedAt), xi = t.closedAt ? idxAt(vis, t.closedAt) : -1, buy = t.direction === 'BUY';
+      var re = ei >= 0 && t.openedAt < last + step, rx = xi >= 0 && t.exit != null && t.closedAt < last + step;
+      if (re) markers.push({ time: vis[ei].time, position: buy ? 'belowBar' : 'aboveBar', color: buy ? '#3ECF8E' : '#E05A5A', shape: buy ? 'arrowUp' : 'arrowDown', text: t.direction });
+      if (rx && xi !== ei) markers.push({ time: vis[xi].time, position: buy ? 'aboveBar' : 'belowBar', color: t.pnl >= 0 ? '#3ECF8E' : '#E05A5A', shape: 'circle', text: 'EXIT' });
+      if (state.levels) {
+        var mk = function (p, c, title, st) { if (p != null) lines.push(series.createPriceLine({ price: p, color: c, lineWidth: 1, lineStyle: st, axisLabelVisible: true, title: title })); };
+        mk(t.sl, '#E05A5A', 'SL', LightweightCharts.LineStyle.Dashed);
+        mk(t.tp, '#3ECF8E', 'TP', LightweightCharts.LineStyle.Dashed);
+        if (re) mk(t.entry, '#ECEEF2', 'ENTRY', LightweightCharts.LineStyle.Dotted);
+        if (rx) mk(t.exit, t.pnl >= 0 ? '#3ECF8E' : '#E05A5A', 'EXIT', LightweightCharts.LineStyle.Dotted);
+      }
+    }
+    markers.sort(function (a, b) { return a.time - b.time; });
+    series.setMarkers(markers);
+  }
+  window.setPayload = function (json, fit) {
+    var p = JSON.parse(json);
+    state.candles = p.candles || []; state.trade = p.trade || null; state.decimals = p.decimals || 2;
+    state.levels = !!p.levels; state.visible = p.visible == null ? null : p.visible;
+    render();
+    if (fit) chart.timeScale().fitContent();
+  };
+  // Зарбаи қасдан: < 6px ва < 300ms — ҳеҷ гоҳ ҳангоми скролл ё панорама
+  var down = null, el = document.getElementById('c');
+  el.addEventListener('pointerdown', function (e) { down = { x: e.clientX, y: e.clientY, t: performance.now() }; }, { passive: true });
+  el.addEventListener('pointerup', function (e) {
+    if (!down) return;
+    var dist = Math.hypot(e.clientX - down.x, e.clientY - down.y), dur = performance.now() - down.t; down = null;
+    if (dist >= 6 || dur >= 300) return;
+    var time = chart.timeScale().coordinateToTime(e.clientX - el.getBoundingClientRect().left);
+    var vis = state.visible == null ? state.candles : state.candles.slice(0, state.visible);
+    var idx = -1; for (var k = 0; k < vis.length; k++) if (vis[k].time === time) { idx = k; break; }
+    var near = false, t = state.trade;
+    if (t && idx >= 0) { var ei = idxAt(vis, t.openedAt), xi = t.closedAt ? idxAt(vis, t.closedAt) : -1; near = Math.abs(idx - ei) <= 4 || (xi >= 0 && Math.abs(idx - xi) <= 4); }
+    if (window.Android) Android.onTap(JSON.stringify({ bar: idx >= 0 ? vis[idx] : null, near: near }));
+  }, { passive: true });
+  new ResizeObserver(function () { chart.applyOptions({ width: el.clientWidth, height: el.clientHeight }); }).observe(el);
+  if (window.Android) Android.onReady();
+</script>
+</body>
+</html>
