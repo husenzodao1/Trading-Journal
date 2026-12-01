@@ -1,9 +1,10 @@
-/** Таймфреймҳо ва мувофиқати онҳо бо Bybit / Yahoo */
+/** Таймфреймҳо ва мувофиқати онҳо бо OKX / Gate.io / Yahoo */
 export const TIMEFRAMES = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1'] as const;
 export type Timeframe = (typeof TIMEFRAMES)[number];
 
 export const TF_SECONDS: Record<Timeframe, number> = { M1: 60, M5: 300, M15: 900, M30: 1800, H1: 3600, H4: 14400, D1: 86400 };
-export const BYBIT_INTERVAL: Record<Timeframe, string> = { M1: '1', M5: '5', M15: '15', M30: '30', H1: '60', H4: '240', D1: 'D' };
+export const OKX_BAR: Record<Timeframe, string> = { M1: '1m', M5: '5m', M15: '15m', M30: '30m', H1: '1H', H4: '4H', D1: '1Dutc' };
+export const GATE_INTERVAL: Record<Timeframe, string> = { M1: '1m', M5: '5m', M15: '15m', M30: '30m', H1: '1h', H4: '4h', D1: '1d' };
 /** H4 дар Yahoo нест — аз 60m ҷамъ карда мешавад */
 export const YAHOO_INTERVAL: Record<Timeframe, string> = { M1: '1m', M5: '5m', M15: '15m', M30: '30m', H1: '60m', H4: '60m', D1: '1d' };
 /** Ҳадди амиқии таърихи Yahoo (рӯз) барои ҳар интервал */

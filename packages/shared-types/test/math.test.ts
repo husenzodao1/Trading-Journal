@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   computeMargin, computeGrossPnl, computeNetPnl, computeRR, classifySession, currentBalance,
   disciplineScore, portfolioStats, FEATURED_INSTRUMENTS, FEATURED_BY_SYMBOL, instrumentFromYahoo,
-  instrumentFromBybit, decimalsFromTick, TradeCreateSchema, type TradeMathInput,
+  instrumentFromOkx, isOkxLinearUsdt, decimalsFromTick, okxInstId, TradeCreateSchema, type TradeMathInput,
 } from '../src';
 
 const inst = (s: string) => FEATURED_BY_SYMBOL.get(s)!;
@@ -110,11 +110,17 @@ describe('ҳалкунандаи динамикӣ', () => {
   it('Yahoo GC=F → XAUUSD (пешфарз)', () => expect(instrumentFromYahoo({ symbol: 'GC=F', quoteType: 'FUTURE' })?.symbol).toBe('XAUUSD'));
   it('Yahoo ES=F → индекс', () => expect(instrumentFromYahoo({ symbol: 'RTY=F', quoteType: 'FUTURE' })?.asset_class).toBe('index_future'));
   it('Yahoo CURRENCY → forex JPY 3 рақам', () => expect(instrumentFromYahoo({ symbol: 'NZDJPY=X', quoteType: 'CURRENCY' })?.decimals).toBe(3));
-  it('Bybit tickSize → decimals', () => {
+  it('OKX tickSz → decimals ва instId', () => {
+    expect(okxInstId('BTCUSDT')).toBe('BTC-USDT-SWAP');
+    expect(FEATURED_BY_SYMBOL.get('ETHUSDT')!.upstream_symbol).toBe('ETH-USDT-SWAP');
+    expect(instrumentFromOkx({ instId: 'BTC-USDT-SWAP' }).symbol).toBe('BTCUSDT');
+    expect(isOkxLinearUsdt({ instId: 'BTC-USD-SWAP', settleCcy: 'BTC', ctType: 'inverse' })).toBe(false);
+    expect(isOkxLinearUsdt({ instId: 'PEPE-USDT-SWAP', settleCcy: 'USDT', ctType: 'linear', state: 'live' })).toBe(true);
     expect(decimalsFromTick('0.0001')).toBe(4);
     expect(decimalsFromTick('0.10')).toBe(1);
     expect(decimalsFromTick('1')).toBe(0);
-    expect(instrumentFromBybit({ symbol: 'PEPEUSDT', baseCoin: 'PEPE', quoteCoin: 'USDT', priceFilter: { tickSize: '0.0000001' } }).decimals).toBe(7);
+    expect(instrumentFromOkx({ instId: 'PEPE-USDT-SWAP', tickSz: '0.0000001' }).decimals).toBe(7);
+    expect(instrumentFromOkx({ instId: 'PEPE-USDT-SWAP' }).symbol).toBe('PEPEUSDT');
   });
 });
 

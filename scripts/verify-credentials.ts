@@ -1,7 +1,7 @@
 /**
  * Санҷиши зиндаи эътимоднома ва манбаъҳо (Фазаи 7):
  *   1) AI — як completion-и воқеӣ;
- *   2) Bybit Linear — BTCUSDT, ETHUSDT ва ҷустуҷӯи динамикӣ (category=linear);
+ *   2) Фючерсҳои крипто — OKX USDT-SWAP (BTC, ETH, ҷустуҷӯи 500+) ва захираи Gate.io;
  *   3) Yahoo — ҷустуҷӯ ва шамъҳо: XAUUSD (GC=F), NVDA, AAPL, EURUSD, US30 (YM=F);
  *   4) Supabase — пайвастшавӣ бо service_role ва 60 асбоби пешфарз.
  * Истифода: npx tsx scripts/verify-credentials.ts [--env apps/web/.env.production.local] [--remote https://app.vercel.app]
@@ -40,7 +40,7 @@ async function j<T>(url: string, init?: RequestInit): Promise<T> {
 function detect(key: string) {
   if (key.startsWith('sk-or-')) return { p: 'openrouter', base: 'https://openrouter.ai/api/v1', model: 'openai/gpt-4.1-mini' };
   if (key.startsWith('sk-ant-')) return { p: 'anthropic', base: 'https://api.anthropic.com/v1', model: 'claude-sonnet-5-5' };
-  if (key.startsWith('AIza')) return { p: 'gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash' };
+  if (key.startsWith('AIza') || key.startsWith('AQ.')) return { p: 'gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.5-flash' };
   if (key.startsWith('gsk_')) return { p: 'groq', base: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile' };
   return { p: 'openai', base: 'https://api.openai.com/v1', model: 'gpt-4.1-mini' };
 }
@@ -53,27 +53,31 @@ async function main() {
     if (!key) throw new Error('AI_API_KEY нест');
     const d = detect(key);
     const base = (process.env.AI_API_BASE_URL?.trim() || d.base).replace(/\/+$/, '');
-    const model = process.env.AI_MODEL_NAME?.trim() || d.model;
+    const model = (process.env.AI_MODEL_NAME?.trim() || d.model).split(',')[0]!.trim();
     const r = await j<{ choices: Array<{ message: { content: string } }> }>(`${base}/chat/completions`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-      body: JSON.stringify({ model, messages: [{ role: 'user', content: 'Бо як калимаи тоҷикӣ ҷавоб диҳед: салом' }], max_tokens: 16 }),
+      body: JSON.stringify({ model, messages: [{ role: 'user', content: 'Бо як калимаи тоҷикӣ ҷавоб диҳед: салом' }], max_tokens: 2048, ...(d.p === 'gemini' ? { reasoning_effort: 'low' } : {}) }),
     });
     return `${d.p} / ${model}: «${(r.choices[0]?.message.content ?? '').trim().slice(0, 30)}»`;
   });
 
-  for (const s of ['BTCUSDT', 'ETHUSDT']) {
-    await check(`Bybit linear ${s}`, async () => {
-      const r = await j<{ retCode: number; result: { list: Array<{ lastPrice: string }> } }>(`https://api.bybit.com/v5/market/tickers?category=linear&symbol=${s}`);
-      if (r.retCode !== 0) throw new Error(`retCode ${r.retCode}`);
-      const k = await j<{ result: { list: unknown[] } }>(`https://api.bybit.com/v5/market/kline?category=linear&symbol=${s}&interval=15&limit=5`);
-      return `нарх ${r.result.list[0]?.lastPrice}, шамъҳо ${k.result.list.length}`;
+  for (const s of ['BTC-USDT-SWAP', 'ETH-USDT-SWAP']) {
+    await check(`OKX perp ${s}`, async () => {
+      const r = await j<{ code: string; data: Array<{ last: string }> }>(`https://www.okx.com/api/v5/market/ticker?instId=${s}`);
+      if (r.code !== '0') throw new Error(`code ${r.code}`);
+      const k = await j<{ data: unknown[] }>(`https://www.okx.com/api/v5/market/candles?instId=${s}&bar=15m&limit=5`);
+      return `нарх ${r.data[0]?.last}, шамъҳо ${k.data.length}`;
     });
   }
-  await check('Bybit linear search (300+)', async () => {
-    const r = await j<{ result: { list: Array<{ symbol: string }>; nextPageCursor?: string } }>('https://api.bybit.com/v5/market/instruments-info?category=linear&limit=1000');
-    const n = r.result.list.length;
+  await check('OKX USDT-SWAP search (500+)', async () => {
+    const r = await j<{ data: Array<{ instId: string; settleCcy: string; state: string }> }>('https://www.okx.com/api/v5/public/instruments?instType=SWAP');
+    const n = r.data.filter((x) => x.settleCcy === 'USDT' && x.state === 'live').length;
     if (n < 100) throw new Error(`танҳо ${n}`);
-    return `${n}+ контракт, PEPE: ${r.result.list.filter((x) => x.symbol.includes('PEPE')).map((x) => x.symbol).join(',')}`;
+    return `${n} фючерси USDT`;
+  });
+  await check('Gate.io fallback', async () => {
+    const r = await j<Array<{ last: string }>>('https://api.gateio.ws/api/v4/futures/usdt/tickers?contract=BTC_USDT');
+    return `BTC_USDT ${r[0]?.last}`;
   });
 
   for (const [label, up] of [['XAUUSD', 'GC=F'], ['NVDA', 'NVDA'], ['AAPL', 'AAPL'], ['EURUSD', 'EURUSD=X'], ['US30', 'YM=F']] as const) {
@@ -99,16 +103,14 @@ async function main() {
   if (remote) {
     await check(`Remote /api/health (${remote})`, async () => {
       const r = await j<Record<string, unknown>>(`${remote.replace(/\/$/, '')}/api/health`);
-      if (!r.db || !r.bybit || !r.yahoo) throw new Error(JSON.stringify(r));
-      return `db ✓ bybit ✓ yahoo ✓ ai ${JSON.stringify(r.ai)} region ${r.region}`;
+      if (!r.db || !r.crypto || !r.yahoo) throw new Error(JSON.stringify(r));
+      return `db ✓ crypto ✓ yahoo ✓ ai ${JSON.stringify(r.ai)} region ${r.region}`;
     });
   }
 
   console.log('\nНатиҷаи санҷиш:\n');
   for (const r of results) console.log(`${r.ok ? '✅' : '❌'} ${r.name.padEnd(32)} ${r.info}`);
   const bad = results.filter((r) => !r.ok);
-  const geo = bad.filter((r) => r.name.startsWith('Bybit')).length;
-  if (geo && geo === bad.length) console.log('\nЭзоҳ: Bybit аз баъзе минтақаҳо (масалан ИМА) дастнорас аст. Дар Vercel функсияҳо дар fra1 (Франкфурт) кор мекунанд — бо --remote санҷед.');
-  process.exit(bad.length - (args.includes('--allow-geo') ? geo : 0) > 0 ? 1 : 0);
+  process.exit(bad.length > 0 ? 1 : 0);
 }
 void main();

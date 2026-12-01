@@ -1,7 +1,7 @@
 'use client';
 /**
  * Интихобгари универсалии асбоб: холӣ → пинкардашуда/охирин + 60 пешфарз бо табҳо;
- * ≥ 1 ҳарф (220ms debounce) → ҷустуҷӯи зинда дар 300+ Bybit Linear ва ҳамаи бозорҳои Yahoo.
+ * ≥ 1 ҳарф (220ms debounce) → ҷустуҷӯи зинда дар 300+ фючерсҳои OKX USDT-SWAP ва ҳамаи бозорҳои Yahoo.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Search, Star, X, Loader2 } from 'lucide-react';

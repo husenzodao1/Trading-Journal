@@ -77,3 +77,26 @@ describe('AI', () => {
     expect(r.finish).toBe('tool_calls');
   });
 });
+
+describe('ротатсияи калидҳо ва моделҳо', () => {
+  afterEach(() => { vi.unstubAllGlobals(); delete process.env.AI_API_KEY; delete process.env.AI_MODEL_NAME; });
+  it('калиди 1 → 503, калиди 2 → OK; модели 404 → модели навбатӣ', async () => {
+    process.env.AI_API_KEY = 'AQ.key1, AQ.key2,AQ.key3';
+    process.env.AI_MODEL_NAME = 'gone-model,gemini-3.5-flash';
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_u: string, init: RequestInit) => {
+      const key = (init.headers as Record<string, string>).Authorization!.slice(7);
+      const model = JSON.parse(String(init.body)).model as string;
+      calls.push(`${model}|${key}`);
+      if (model === 'gone-model') return new Response('nf', { status: 404 });
+      if (key === 'AQ.key1') return new Response('busy', { status: 503 });
+      return new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"Салом"}}]}\n')); c.close(); } }), { status: 200 });
+    }));
+    const r = await streamChat({ messages: [{ role: 'user', content: 'x' }] });
+    expect(r.content).toBe('Салом');
+    expect(calls).toEqual(['gone-model|AQ.key1', 'gemini-3.5-flash|AQ.key1', 'gemini-3.5-flash|AQ.key2']);
+  });
+  it('калиди AQ. → Gemini', () => {
+    expect(detectAIProvider('AQ.Ab8x').provider).toBe('gemini');
+  });
+});

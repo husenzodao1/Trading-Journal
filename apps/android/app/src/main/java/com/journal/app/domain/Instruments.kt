@@ -17,7 +17,7 @@ object Instruments {
     )
     val list: List<InstrumentDto> = buildList {
         var i = 0
-        crypto.forEach { (s, d) -> add(InstrumentDto(s, "${s.dropLast(4)} / USDT Perp", "crypto_perp", "bybit_linear", s, 1.0, d, true, ++i)) }
+        crypto.forEach { (s, d) -> add(InstrumentDto(s, "${s.dropLast(4)} / USDT Perp", "crypto_perp", "okx_swap", "${s.dropLast(4)}-USDT-SWAP", 1.0, d, true, ++i)) }
         fx.forEach { s -> add(InstrumentDto(s, "${s.take(3)} / ${s.drop(3)}", "forex", "yahoo", "$s=X", 100000.0, if ("JPY" in s) 3 else 5, true, ++i)) }
         other.forEach { o -> add(InstrumentDto(o[0], o[1], o[2], "yahoo", o[3], o[4].toDouble(), o[5].toInt(), true, ++i)) }
     }

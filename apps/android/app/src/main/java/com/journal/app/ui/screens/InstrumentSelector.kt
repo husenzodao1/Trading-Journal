@@ -56,7 +56,7 @@ import kotlinx.serialization.json.put
 
 private val BADGE = mapOf("crypto_perp" to "PERP", "forex" to "FX", "stock" to "STK", "index_future" to "IDX", "commodity_future" to "CMD")
 
-/** Интихобгари универсалии асбоб: 60 пешфарз + ҷустуҷӯи зинда (220ms) дар Bybit Linear ва Yahoo */
+/** Интихобгари универсалии асбоб: 60 пешфарз + ҷустуҷӯи зинда (220ms) дар OKX USDT-SWAP ва Yahoo */
 @Composable
 fun InstrumentSelector(vm: AppViewModel) {
     val open = vm.popover == "instrument"

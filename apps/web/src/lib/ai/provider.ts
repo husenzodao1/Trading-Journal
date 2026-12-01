@@ -14,7 +14,8 @@ export interface ChatMessage {
   tool_call_id?: string;
   name?: string;
 }
-export interface ToolCall { id: string; type: 'function'; function: { name: string; arguments: string } }
+/** extra_content: Gemini 3 «thought_signature»-ро дар ин ҷо мегузорад — бояд бетағйир баргардонида шавад */
+export interface ToolCall { id: string; type: 'function'; function: { name: string; arguments: string }; extra_content?: unknown }
 export interface ToolDef { type: 'function'; function: { name: string; description: string; parameters: Record<string, unknown> } }
 
 export class AIUnavailableError extends Error {}
@@ -29,25 +30,43 @@ export async function streamChat(opts: {
 }): Promise<{ content: string; toolCalls: ToolCall[]; finish: string }> {
   const cfg = aiConfig();
   if (!cfg) throw new AIUnavailableError('AI_API_KEY танзим нашудааст');
-  const body: Record<string, unknown> = {
-    model: cfg.model,
-    messages: opts.messages,
-    stream: true,
-    temperature: 0.2,
-    max_tokens: opts.maxTokens ?? 1600,
-  };
-  if (opts.tools?.length) { body.tools = opts.tools; body.tool_choice = opts.toolChoice ?? 'auto'; }
-
-  const res = await fetch(`${cfg.baseUrl}/chat/completions`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}`, ...cfg.extraHeaders },
-    body: JSON.stringify(body),
-    signal: opts.signal,
-  });
-  if (!res.ok || !res.body) {
-    const txt = await res.text().catch(() => '');
-    throw new Error(`AI ${res.status}: ${txt.slice(0, 300)}`);
+  const gemini = cfg.provider === 'gemini' || cfg.baseUrl.includes('generativelanguage.googleapis.com');
+  let res: Response | null = null;
+  let lastErr = '';
+  // Занҷир: барои ҳар модел ҳамаи калидҳо; калид бо 401/403/429/5xx/timeout → калиди навбатӣ; модели банд → модели навбатӣ
+  outer: for (const model of cfg.models) {
+   for (const apiKey of cfg.apiKeys) {
+    const body: Record<string, unknown> = {
+      model,
+      messages: opts.messages,
+      stream: true,
+      temperature: 0.2,
+      max_tokens: opts.maxTokens ?? (gemini ? 4096 : 1600),
+    };
+    if (gemini) body.reasoning_effort = 'low';
+    if (opts.tools?.length) { body.tools = opts.tools; body.tool_choice = opts.toolChoice ?? 'auto'; }
+    let r: Response;
+    try {
+      const timeout = AbortSignal.timeout(45_000);
+      r = await fetch(`${cfg.baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}`, ...cfg.extraHeaders },
+        body: JSON.stringify(body),
+        signal: opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout,
+      });
+    } catch (e) {
+      if (opts.signal?.aborted) throw e;
+      lastErr = `${model}: ${(e as Error).message}`; // ҷавоб надод → калиди навбатӣ
+      continue;
+    }
+    if (r.ok && r.body) { res = r; break outer; }
+    lastErr = `${model} ${r.status}: ${(await r.text().catch(() => '')).slice(0, 200)}`;
+    if ([401, 403, 408, 429, 500, 502, 503, 504].includes(r.status)) continue; // калиди навбатӣ
+    if (r.status === 404) continue outer; // модел нест → модели навбатӣ
+    break outer; // 400 ва ғ. — хатои дархост
+   }
   }
+  if (!res || !res.body) throw new Error(`AI ${lastErr}`);
 
   const reader = res.body.getReader();
   const dec = new TextDecoder();
@@ -65,7 +84,7 @@ export async function streamChat(opts: {
       if (!line.startsWith('data:')) continue;
       const payload = line.slice(5).trim();
       if (payload === '[DONE]') continue;
-      let j: { choices?: Array<{ delta?: { content?: string | null; tool_calls?: Array<{ index?: number; id?: string; function?: { name?: string; arguments?: string } }> }; finish_reason?: string | null }> };
+      let j: { choices?: Array<{ delta?: { content?: string | null; tool_calls?: Array<{ index?: number; id?: string; function?: { name?: string; arguments?: string }; extra_content?: unknown }> }; finish_reason?: string | null }> };
       try { j = JSON.parse(payload); } catch { continue; }
       const ch = j.choices?.[0];
       if (!ch) continue;
@@ -78,6 +97,7 @@ export async function streamChat(opts: {
         if (tc.id) cur.id = tc.id;
         if (tc.function?.name) cur.function.name += tc.function.name;
         if (tc.function?.arguments) cur.function.arguments += tc.function.arguments;
+        if (tc.extra_content !== undefined) cur.extra_content = tc.extra_content;
         calls.set(i, cur);
       }
     }
@@ -90,7 +110,7 @@ export async function pingAI(): Promise<{ ok: boolean; model?: string; provider?
   const cfg = aiConfig();
   if (!cfg) return { ok: false, error: 'AI_API_KEY нест' };
   try {
-    const r = await streamChat({ messages: [{ role: 'user', content: 'Танҳо як калимаи тоҷикӣ нависед: салом' }], maxTokens: 20, signal: AbortSignal.timeout(30000) });
+    const r = await streamChat({ messages: [{ role: 'user', content: 'Танҳо як калимаи тоҷикӣ нависед: салом' }], signal: AbortSignal.timeout(45000) });
     return { ok: r.content.length > 0, model: cfg.model, provider: cfg.provider, sample: r.content.slice(0, 40) };
   } catch (e) {
     return { ok: false, model: cfg.model, provider: cfg.provider, error: (e as Error).message };

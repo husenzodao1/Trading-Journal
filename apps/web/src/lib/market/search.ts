@@ -1,14 +1,14 @@
 /**
- * Ҷустуҷӯи универсалӣ: каталоги маҳаллӣ + 300+ Bybit Linear + Yahoo (стокҳо, ETF,
+ * Ҷустуҷӯи универсалӣ: каталоги маҳаллӣ + 500+ фючерсҳои OKX USDT-SWAP + Yahoo (стокҳо, ETF,
  * индексҳо, фючерсҳо, форекс). Spot-крипто ҳеҷ гоҳ баргардонида намешавад.
  */
 import 'server-only';
-import { FEATURED_INSTRUMENTS, categoryOf, instrumentFromBybit, instrumentFromYahoo, type Instrument, type InstrumentCategory } from '@tj/shared';
+import { FEATURED_INSTRUMENTS, categoryOf, instrumentFromOkx, instrumentFromYahoo, type Instrument, type InstrumentCategory } from '@tj/shared';
 import { adminClient } from '../supabase/server';
-import { listLinearInstruments } from './bybit';
+import { listCryptoPerps } from './crypto';
 import { yahooSearch } from './yahoo';
 
-export interface SearchItem extends Instrument { origin: 'featured' | 'catalog' | 'bybit' | 'yahoo' }
+export interface SearchItem extends Instrument { origin: 'featured' | 'catalog' | 'okx' | 'yahoo' }
 
 function inCategory(i: Instrument, cat?: InstrumentCategory | null) {
   if (!cat || cat === 'featured') return true;
@@ -26,9 +26,9 @@ export async function searchInstruments(qRaw: string, cat?: InstrumentCategory |
   if (!q) return featuredList(cat);
   const Q = q.toUpperCase().replace(/[^A-Z0-9.^=\-_]/g, '');
 
-  const [catalog, bybit, yahoo] = await Promise.allSettled([
+  const [catalog, crypto, yahoo] = await Promise.allSettled([
     adminClient().from('instrument_catalog').select('*').or(`symbol.ilike.%${Q}%,display_name.ilike.%${q.replace(/[%,()]/g, '')}%`).limit(30),
-    cat && cat !== 'crypto' && cat !== 'featured' ? Promise.resolve([]) : listLinearInstruments(),
+    cat && cat !== 'crypto' && cat !== 'featured' ? Promise.resolve([]) : listCryptoPerps(),
     cat === 'crypto' ? Promise.resolve([]) : yahooSearch(q),
   ]);
 
@@ -39,10 +39,10 @@ export async function searchInstruments(qRaw: string, cat?: InstrumentCategory |
   };
 
   if (catalog.status === 'fulfilled') for (const r of (catalog.value.data ?? []) as Instrument[]) push(r, r.is_featured ? 'featured' : 'catalog');
-  if (bybit.status === 'fulfilled') {
-    const hits = bybit.value.filter((b) => b.symbol.includes(Q) || b.baseCoin === Q);
-    hits.sort((a, b) => rank(a.symbol, Q) - rank(b.symbol, Q));
-    for (const b of hits.slice(0, 25)) push(instrumentFromBybit(b), 'bybit');
+  if (crypto.status === 'fulfilled') {
+    const items = crypto.value.map(instrumentFromOkx).filter((i) => i.symbol.includes(Q));
+    items.sort((a, b) => rank(a.symbol, Q) - rank(b.symbol, Q));
+    for (const i of items.slice(0, 25)) push(i, 'okx');
   }
   if (yahoo.status === 'fulfilled') for (const y of yahoo.value) push(instrumentFromYahoo(y), 'yahoo');
 

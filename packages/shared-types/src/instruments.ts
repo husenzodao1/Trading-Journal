@@ -1,10 +1,13 @@
 /**
  * Каталоги асбобҳо: 60 пешфарзи интихобшуда + ҳалкунандаи динамикӣ.
- * Ҳар рамзе, ки тавассути ҷустуҷӯ ёфт шавад (Bybit Linear ё Yahoo),
+ * Ҳар рамзе, ки тавассути ҷустуҷӯ ёфт шавад (OKX USDT-SWAP ё Yahoo),
  * ба ҳамин шакл табдил ёфта, дар `instrument_catalog` сабт мешавад.
  */
 export type AssetClass = 'crypto_perp' | 'forex' | 'stock' | 'index_future' | 'commodity_future';
-export type Provider = 'bybit_linear' | 'yahoo' | 'mt5';
+export type Provider = 'okx_swap' | 'yahoo' | 'mt5';
+
+/** BTCUSDT → BTC-USDT-SWAP (рамзи фючерси perpetual дар OKX) */
+export const okxInstId = (symbol: string) => `${symbol.replace(/USDT$/, '')}-USDT-SWAP`;
 
 export interface Instrument {
   symbol: string;
@@ -62,7 +65,7 @@ const OTHER: Array<[string, string, AssetClass, string, number, number]> = [
 export const FEATURED_INSTRUMENTS: Instrument[] = (() => {
   const out: Instrument[] = [];
   let i = 0;
-  for (const [s, d] of CRYPTO) out.push({ symbol: s, display_name: `${s.slice(0, -4)} / USDT Perp`, asset_class: 'crypto_perp', provider: 'bybit_linear', upstream_symbol: s, contract_size: 1, decimals: d, is_featured: true, sort_order: ++i });
+  for (const [s, d] of CRYPTO) out.push({ symbol: s, display_name: `${s.slice(0, -4)} / USDT Perp`, asset_class: 'crypto_perp', provider: 'okx_swap', upstream_symbol: okxInstId(s), contract_size: 1, decimals: d, is_featured: true, sort_order: ++i });
   for (const s of FOREX) out.push({ symbol: s, display_name: `${s.slice(0, 3)} / ${s.slice(3)}`, asset_class: 'forex', provider: 'yahoo', upstream_symbol: `${s}=X`, contract_size: 100000, decimals: s.includes('JPY') ? 3 : 5, is_featured: true, sort_order: ++i });
   for (const [s, n, ac, u, cs, d] of OTHER) out.push({ symbol: s, display_name: n, asset_class: ac, provider: 'yahoo', upstream_symbol: u, contract_size: cs, decimals: d, is_featured: true, sort_order: ++i });
   return out;
@@ -71,11 +74,8 @@ export const FEATURED_INSTRUMENTS: Instrument[] = (() => {
 export const FEATURED_BY_SYMBOL = new Map(FEATURED_INSTRUMENTS.map((x) => [x.symbol, x]));
 export const FEATURED_BY_UPSTREAM = new Map(FEATURED_INSTRUMENTS.map((x) => [x.upstream_symbol, x]));
 
-/** Bybit `instruments-info` (category=linear) → Instrument */
-export interface BybitLinearInfo {
-  symbol: string; baseCoin: string; quoteCoin: string; status?: string; contractType?: string;
-  priceFilter?: { tickSize?: string };
-}
+/** OKX `public/instruments?instType=SWAP` (танҳо USDT-margined linear perpetual) → Instrument */
+export interface OkxSwapInfo { instId: string; settleCcy?: string; ctType?: string; state?: string; tickSz?: string; ctValCcy?: string }
 export function decimalsFromTick(tick?: string): number {
   if (!tick) return 2;
   const n = Number(tick);
@@ -84,14 +84,17 @@ export function decimalsFromTick(tick?: string): number {
   const frac = tick.split('.')[1];
   return frac ? frac.replace(/0+$/, '').length : 0;
 }
-export function instrumentFromBybit(info: BybitLinearInfo): Instrument {
-  const f = FEATURED_BY_SYMBOL.get(info.symbol);
+export function isOkxLinearUsdt(i: OkxSwapInfo): boolean {
+  return /^[A-Z0-9]+-USDT-SWAP$/.test(i.instId) && (i.settleCcy ?? 'USDT') === 'USDT' && (i.ctType ?? 'linear') === 'linear' && (i.state ?? 'live') === 'live';
+}
+export function instrumentFromOkx(info: OkxSwapInfo): Instrument {
+  const base = info.instId.split('-')[0]!;
+  const symbol = `${base}USDT`;
+  const f = FEATURED_BY_SYMBOL.get(symbol);
   if (f) return f;
   return {
-    symbol: info.symbol,
-    display_name: `${info.baseCoin} / ${info.quoteCoin} Perp`,
-    asset_class: 'crypto_perp', provider: 'bybit_linear', upstream_symbol: info.symbol,
-    contract_size: 1, decimals: decimalsFromTick(info.priceFilter?.tickSize), is_featured: false, sort_order: 1000,
+    symbol, display_name: `${base} / USDT Perp`, asset_class: 'crypto_perp', provider: 'okx_swap', upstream_symbol: info.instId,
+    contract_size: 1, decimals: decimalsFromTick(info.tickSz), is_featured: false, sort_order: 1000,
   };
 }
 

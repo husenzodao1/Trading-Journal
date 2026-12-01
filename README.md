@@ -1,6 +1,6 @@
 # Журнали савдо + Таҳлилгари AI
 
-Журнали универсалии савдо барои **фючерсҳои крипто (Bybit Linear), стокҳо, индексҳо, металлҳо, нафт ва форекс** бо таҳлилгари AI. Ҳамаи матнҳои интерфейс ба забони тоҷикӣ.
+Журнали универсалии савдо барои **фючерсҳои крипто (OKX USDT-SWAP, бе калид), стокҳо, индексҳо, металлҳо, нафт ва форекс** бо таҳлилгари AI. Ҳамаи матнҳои интерфейс ба забони тоҷикӣ.
 
 | Қисм | Технология | Ҷойгиршавӣ |
 | :--- | :--- | :--- |
@@ -32,12 +32,12 @@
 
 ## 3. API (`apps/web/src/app/api`)
 Ҳар `/api/...` JWT-и Supabase-ро месанҷад (ғайр аз `/api/sync/mt5` — калиди SHA-256). Ҳамаи воридот бо Zod.
-- **Бозор (бе калид):** `market/search` (300+ Bybit Linear + Yahoo), `market/candles` (MT5 → кэш → манбаъ), `market/quote`, `market/instruments/ensure`.
+- **Бозор (бе калид):** `market/search` (500+ фючерсҳои OKX + Yahoo; захира: Gate.io), `market/candles` (MT5 → кэш → манбаъ), `market/quote`, `market/instruments/ensure`.
 - **Савдоҳо:** `trades`, `trades/:id`, `trades/:id/lock`, `taxonomies`, `profile`, `profile/sync-key`, `media/sign`.
 - **Таҳлил:** `similarity`, `telemetry`, `ai/chat` (SSE), `ai/conversations`.
 - **Хизматрасонӣ:** `export`, `import`, `sync/mt5`, `storage/*`, `health`.
 
-Функсияҳо дар минтақаи **fra1** (Франкфурт) кор мекунанд, зеро Bybit аз ИМА дастнорас аст.
+Функсияҳо дар минтақаи **fra1** (Франкфурт) кор мекунанд. Крипто: OKX v5 (асосӣ) ва Gate.io v4 (захира) — ҳарду кушод ва бе калид.
 
 ## 4. AI-таҳлилгар
 Адаптери универсалӣ (OpenAI, OpenRouter, Gemini, Anthropic, Groq — провайдер аз префикси калид муайян мешавад). 7 абзори серверӣ бо `userId`-и тазриқшуда; 5 блоки UI (`stats_grid`, `inline_chart`, `trade_day_card`, `risk_card`, `similarity_cards`). Ҳар саволи таърихӣ **ҳатман** чарти BUY/SELL нишон медиҳад (сервер инро кафолат медиҳад, ҳатто агар модел абзорро даъват накунад).

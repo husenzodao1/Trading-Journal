@@ -2,36 +2,28 @@
  * Муҳаррики шамъҳо бо 3 сатҳ:
  *   1) шамъҳои брокери MT5-и худи корбар (source = 'mt5:<userId>');
  *   2) кэши доимии Supabase `candles_cache` (< 20ms);
- *   3) манбаи бе калид: Bybit Linear ё Yahoo Chart (H4 аз H1 ҷамъ мешавад).
+ *   3) манбаи бе калид: OKX / Gate.io (крипто) ё Yahoo Chart (H4 аз H1 ҷамъ мешавад).
  */
 import 'server-only';
 import {
-  TF_SECONDS, BYBIT_INTERVAL, bestAvailableTf, YAHOO_INTERVAL, YAHOO_MAX_DAYS, TIP_REFRESH_SEC, aggregateCandles,
+  TF_SECONDS, bestAvailableTf, YAHOO_INTERVAL, YAHOO_MAX_DAYS, TIP_REFRESH_SEC, aggregateCandles,
   type Candle, type Timeframe, type Instrument,
 } from '@tj/shared';
 import { adminClient } from '../supabase/server';
-import { bybitKline } from './bybit';
+import { cryptoKlines } from './crypto';
 import { yahooChart } from './yahoo';
 import { getInstrument } from './catalog';
 import { HttpError } from '../http';
 
 export interface CandleResult { symbol: string; timeframe: Timeframe; decimals: number; source: string; candles: Candle[] }
 
-const sourceOf = (inst: Instrument) => (inst.provider === 'bybit_linear' ? 'bybit' : 'yahoo');
+const isCrypto = (inst: Instrument) => inst.provider === 'okx_swap' || inst.asset_class === 'crypto_perp' && inst.provider !== 'mt5';
+const sourceOf = (inst: Instrument) => (isCrypto(inst) ? 'okx' : 'yahoo');
 
 async function fetchUpstream(inst: Instrument, tf: Timeframe, start: number, end: number): Promise<Candle[]> {
-  if (inst.provider === 'bybit_linear') {
-    const out: Candle[] = [];
-    let s = start;
-    for (let i = 0; i < 4 && s < end; i++) {
-      const batch = await bybitKline(inst.upstream_symbol, BYBIT_INTERVAL[tf], s, end);
-      if (!batch.length) break;
-      out.push(...batch);
-      const last = batch[batch.length - 1]!.time;
-      if (batch.length < 1000) break;
-      s = last + TF_SECONDS[tf];
-    }
-    return out;
+  if (isCrypto(inst)) {
+    const instId = inst.upstream_symbol.endsWith('-SWAP') ? inst.upstream_symbol : `${inst.symbol.replace(/USDT$/, '')}-USDT-SWAP`;
+    return cryptoKlines(instId, tf, start, end);
   }
   if (inst.provider === 'mt5') return [];
   const maxAge = YAHOO_MAX_DAYS[tf] * 86400;

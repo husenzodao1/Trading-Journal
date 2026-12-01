@@ -1,7 +1,7 @@
-/** Санҷиши саломатӣ: база, Bybit Linear, Yahoo, AI (бе ошкор кардани калидҳо) */
+/** Санҷиши саломатӣ: база, крипто (OKX/Gate.io), Yahoo, AI (бе ошкор кардани калидҳо) */
 import { ok } from '@/lib/http';
 import { adminClient } from '@/lib/supabase/server';
-import { bybitTicker } from '@/lib/market/bybit';
+import { cryptoTicker } from '@/lib/market/crypto';
 import { yahooQuote } from '@/lib/market/yahoo';
 import { aiConfig } from '@/lib/env';
 import { pingAI } from '@/lib/ai/provider';
@@ -14,9 +14,9 @@ const REQUIRED = ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY', '
 
 export async function GET(req: Request) {
   const t = async (fn: () => Promise<unknown>) => { try { await fn(); return true; } catch { return false; } };
-  const [db, bybit, yahoo] = await Promise.all([
+  const [db, crypto, yahoo] = await Promise.all([
     t(async () => { const r = await adminClient().from('instrument_catalog').select('symbol', { head: true, count: 'exact' }); if (r.error) throw r.error; }),
-    t(() => bybitTicker('BTCUSDT')),
+    t(() => cryptoTicker('BTC-USDT-SWAP')),
     t(() => yahooQuote('GC=F')),
   ]);
   const ai = aiConfig();
@@ -24,8 +24,8 @@ export async function GET(req: Request) {
   const deep = !!process.env.CRON_SECRET && req.headers.get('authorization') === `Bearer ${process.env.CRON_SECRET}`;
   const aiLive = deep && ai ? await pingAI() : undefined;
   return ok({
-    ok: db && (bybit || yahoo),
-    db, bybit, yahoo,
+    ok: db && crypto && yahoo,
+    db, crypto, yahoo,
     ai: ai ? { provider: ai.provider, model: ai.model, live: aiLive } : null,
     missing_env: REQUIRED.filter((k) => !process.env[k]),
     region: process.env.VERCEL_REGION ?? 'local',
