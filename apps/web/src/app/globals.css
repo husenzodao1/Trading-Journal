@@ -1,0 +1,47 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Дизайни ҳамвор: БЕ градиент, БЕ соя */
+*, *::before, *::after { box-shadow: none !important; text-shadow: none !important; }
+
+:root {
+  --font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace;
+}
+
+html, body {
+  height: 100%;
+  background: #0D0F13;
+  color: #ECEEF2;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  font-feature-settings: 'cv11', 'ss01', 'ss03'; /* Inter: шаклҳои дақиқтар */
+  letter-spacing: -0.005em;
+  text-rendering: optimizeLegibility;
+}
+.num, .font-mono { font-variant-numeric: tabular-nums; font-feature-settings: 'tnum', 'zero'; letter-spacing: 0; }
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: #0D0F13; }
+::-webkit-scrollbar-thumb { background: #22262F; border-radius: 2px; }
+::-webkit-scrollbar-thumb:hover { background: #323846; }
+
+input, textarea, button { font: inherit; }
+input:focus, textarea:focus { outline: none; border-color: #323846 !important; }
+input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+input[type='number'] { -moz-appearance: textfield; }
+
+.drawer-gpu { will-change: transform; backface-visibility: hidden; }
+.sidebar-line { transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1); }
+.sidebar-open .sidebar-line { transform: translateX(7px); }
+
+.line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}

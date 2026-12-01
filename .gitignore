@@ -1,0 +1,39 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.local
+*.keystore
+*.jks
+local.properties
+google-services.json
+
+# Node / Next
+node_modules/
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+.vercel/
+.turbo/
+
+# Android / Gradle
+apps/android/.gradle/
+apps/android/build/
+apps/android/app/build/
+apps/android/.idea/
+apps/android/.kotlin/
+*.apk
+*.aab
+!release/*.apk
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+services/mt5-sync/.state.json
+
+# OS
+.DS_Store
+Thumbs.db

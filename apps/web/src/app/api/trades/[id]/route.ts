@@ -1,0 +1,60 @@
+/** GET / PATCH / DELETE /api/trades/:id — тағйирнопазирии таърих дар сатҳи база кафолат дода мешавад */
+import { after } from 'next/server';
+import { ok, parseBody, route, HttpError } from '@/lib/http';
+import { requireUser } from '@/lib/supabase/server';
+import { buildTradeRow, backfillVectors, TRADE_COLUMNS, normalizeTrade } from '@/lib/trades';
+import { TradeUpdateSchema, TradeCreateSchema } from '@tj/shared';
+
+export const dynamic = 'force-dynamic';
+export const preferredRegion = 'fra1';
+type Ctx = { params: Promise<{ id: string }> };
+
+const uuid = (id: string) => { if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(422, 'ID нодуруст'); return id; };
+
+export const GET = route(async (req: Request, { params }: Ctx) => {
+  const { sb } = await requireUser(req);
+  const { id } = await params;
+  const { data, error } = await sb.from('trades').select(TRADE_COLUMNS).eq('id', uuid(id)).maybeSingle();
+  if (error) throw error;
+  if (!data) throw new HttpError(404, 'Савдо ёфт нашуд');
+  return ok({ trade: normalizeTrade(data) });
+});
+
+export const PATCH = route(async (req: Request, { params }: Ctx) => {
+  const { sb, user } = await requireUser(req);
+  const { id } = await params;
+  const patch = await parseBody(req, TradeUpdateSchema);
+  const { data: cur } = await sb.from('trades').select(TRADE_COLUMNS).eq('id', uuid(id)).maybeSingle();
+  if (!cur) throw new HttpError(404, 'Савдо ёфт нашуд');
+
+  const merged = TradeCreateSchema.parse({
+    pair: cur.pair, direction: cur.direction, timeframe: cur.timeframe, entry_price: cur.entry_price, exit_price: cur.exit_price,
+    sl: cur.sl, tp: cur.tp, lot: cur.lot, leverage: cur.leverage, commission: cur.commission, swap: cur.swap, status: cur.status,
+    opened_at: new Date(cur.opened_at).toISOString(), closed_at: cur.closed_at ? new Date(cur.closed_at).toISOString() : null,
+    note: cur.note, mood: cur.mood, tags: cur.tags, discipline_rules: cur.discipline_rules, screenshot_paths: cur.screenshot_paths,
+    ...Object.fromEntries(Object.entries(patch).filter(([k, v]) => v !== undefined && k !== 'is_locked')),
+  });
+  const row = await buildTradeRow(user.id, merged);
+  const upd: Record<string, unknown> = { ...row };
+  delete upd.user_id;
+  if (patch.is_locked) { upd.is_locked = true; upd.locked_at = new Date().toISOString(); }
+  const { data, error } = await sb.from('trades').update(upd).eq('id', id).select(TRADE_COLUMNS).single();
+  if (error) {
+    if (error.code === 'P0001') {
+      after(() => sb.from('user_activity_logs').insert({ user_id: user.id, event_type: 'locked_edit_attempt', pair: cur.pair, trade_id: id, metadata: {} }));
+    }
+    throw error;
+  }
+  if (patch.note !== undefined && patch.note !== cur.note) after(() => backfillVectors({ ...data, user_id: user.id }));
+  return ok({ trade: normalizeTrade(data) });
+});
+
+export const DELETE = route(async (req: Request, { params }: Ctx) => {
+  const { sb } = await requireUser(req);
+  const { id } = await params;
+  const { data: cur } = await sb.from('trades').select('screenshot_paths').eq('id', uuid(id)).maybeSingle();
+  const { error } = await sb.from('trades').delete().eq('id', id);
+  if (error) throw error;
+  if (cur?.screenshot_paths?.length) await sb.storage.from('trade-media').remove(cur.screenshot_paths);
+  return ok({ deleted: true });
+});

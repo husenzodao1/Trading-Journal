@@ -1,0 +1,3456 @@
+<!DOCTYPE html>
+<html lang="tg" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Журнали савдо</title>
+
+  <!-- Fonts: Plus Jakarta Sans & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- TradingView Lightweight Charts v4.2.0 -->
+  <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            canvas: '#0D0F13',
+            surface: '#14171D',
+            elevated: '#1A1E26',
+            hairline: '#22262F',
+            hairlineFocus: '#323846',
+            txtPrimary: '#ECEEF2',
+            txtSecondary: '#7E8594',
+            txtMuted: '#525866',
+            emerald: {
+              DEFAULT: '#3ECF8E',
+              hover: '#34B87D',
+              dark: '#0D0F13',
+            },
+            crimson: '#E05A5A',
+            amber: '#D4A853',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* STRICT ZERO-GRADIENT & ZERO-SHADOW FLAT UI */
+    *, *::before, *::after {
+      box-shadow: none !important;
+      text-shadow: none !important;
+      background-image: none !important;
+      filter: none !important;
+    }
+
+    html, body {
+      background-color: #0D0F13;
+      color: #ECEEF2;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overscroll-behavior: none;
+      touch-action: pan-y;
+    }
+
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+
+    /* Hide scrollbar cleanly for horizontal chip strips */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Minimal 4px scrollbars for vertical panels */
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-track { background: #0D0F13; }
+    ::-webkit-scrollbar-thumb { background: #22262F; border-radius: 2px; }
+    ::-webkit-scrollbar-thumb:hover { background: #323846; }
+
+    textarea:focus, input:focus, select:focus {
+      outline: none;
+      border-color: #323846 !important;
+    }
+
+    @keyframes viewFadeIn {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .view-animate { animation: viewFadeIn 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.97) translateY(3px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .pop-animate { animation: popIn 160ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+    #nav-indicator {
+      transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), width 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    select.minimal-select {
+      appearance: none;
+      -webkit-appearance: none;
+      -moz-appearance: none;
+    }
+
+    /* Compact chart heights + Fullscreen override */
+    .chart-compact-box { height: 230px; }
+    @media (min-width: 1024px) { .chart-compact-box { height: 280px; } }
+
+    .chart-fullscreen-section {
+      position: fixed !important;
+      inset: 0 !important;
+      z-index: 60 !important;
+      background-color: #0D0F13 !important;
+      display: flex !important;
+      flex-direction: column !important;
+    }
+    .chart-fullscreen-section #trade-metrics-strip {
+      display: none !important;
+    }
+    .chart-fullscreen-section #chart-card-shell {
+      margin: 0 !important;
+      border: none !important;
+      border-radius: 0 !important;
+      flex: 1 1 0% !important;
+      display: flex !important;
+      flex-direction: column !important;
+    }
+    .chart-fullscreen-section .chart-compact-box {
+      height: auto !important;
+      flex: 1 1 0% !important;
+    }
+
+    /* Animated Sidebar Icon: inner vertical divider glides x=7 -> x=14 */
+    .sidebar-icon-line {
+      transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+      transform: translateX(0px);
+    }
+    .sidebar-icon-open .sidebar-icon-line {
+      transform: translateX(7px);
+    }
+
+    .line-clamp-2 {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    /* Drawer GPU acceleration */
+    .drawer-gpu {
+      will-change: transform;
+      backface-visibility: hidden;
+    }
+  </style>
+</head>
+<body class="h-[100dvh] flex flex-col bg-canvas text-txtPrimary selection:bg-emerald/20 selection:text-emerald overflow-hidden">
+
+  <!-- ===================================================================== -->
+  <!-- TOP HEADER (Zero logo/name, borderless icons, hidden in AI Chat)      -->
+  <!-- ===================================================================== -->
+  <header id="main-header" class="h-12 border-b border-hairline bg-surface px-4 flex items-center justify-between shrink-0 z-40">
+    <div class="flex items-center gap-4">
+      <!-- Animated Borderless Sidebar Toggle -->
+      <button onclick="toggleSidebar()" id="sidebar-toggle-btn" title="Меню" aria-label="Меню" class="text-txtSecondary hover:text-txtPrimary transition-colors p-1 active:scale-90 cursor-pointer">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <rect width="18" height="18" x="3" y="3" rx="2.5"></rect>
+          <line class="sidebar-icon-line" x1="7" y1="3" x2="7" y2="21"></line>
+        </svg>
+      </button>
+
+      <!-- Global Multi-Pair Selector -->
+      <div class="relative flex items-center">
+        <select id="global-pair-select" onchange="setActivePair(this.value)" title="Ҷуфти асъор" class="minimal-select bg-transparent hover:text-emerald font-mono font-semibold text-xs text-txtPrimary pr-5 py-1 cursor-pointer transition-colors">
+          <option value="XAUUSD" class="bg-surface text-txtPrimary">XAUUSD</option>
+          <option value="EURUSD" class="bg-surface text-txtPrimary">EURUSD</option>
+          <option value="GBPUSD" class="bg-surface text-txtPrimary">GBPUSD</option>
+          <option value="BTCUSD" class="bg-surface text-txtPrimary">BTCUSD</option>
+          <option value="US30" class="bg-surface text-txtPrimary">US30</option>
+        </select>
+        <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-txtSecondary pointer-events-none absolute right-0 stroke-[1.5]"></i>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-3.5">
+      <!-- Borderless Settings Gear Icon -->
+      <button onclick="openSettingsModal()" title="Танзимот" aria-label="Танзимот" class="text-txtSecondary hover:text-txtPrimary transition-colors p-1 active:scale-90 cursor-pointer">
+        <i data-lucide="settings" class="w-[18px] h-[18px] stroke-[1.5]"></i>
+      </button>
+
+      <!-- Solid Emerald Square "+" Icon Button -->
+      <button onclick="openNewTradeModal()" title="Сабти нав" aria-label="Сабти нав" class="w-8 h-8 rounded-lg bg-emerald hover:bg-emerald-hover text-emerald-dark transition-all active:scale-90 flex items-center justify-center cursor-pointer shrink-0">
+        <i data-lucide="plus" class="w-4 h-4 stroke-[2.25]"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- MINIMAL FLAT TOAST -->
+  <div id="toast" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-[95] hidden items-center gap-2 px-4 py-2 rounded-lg border border-hairline bg-surface text-xs text-txtPrimary whitespace-nowrap">
+    <span class="w-1.5 h-1.5 rounded-full bg-emerald shrink-0"></span>
+    <span id="toast-msg">Сабт шуд</span>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MIDDLE WORKSPACE CONTAINER                                            -->
+  <!-- ===================================================================== -->
+  <div id="app-workspace" class="flex-1 flex min-h-0 relative overflow-hidden pb-14">
+
+    <!-- Mobile Backdrop for Trades Drawer (Opacity driven by physics) -->
+    <div id="sidebar-backdrop" onclick="closeSidebar()" class="fixed inset-0 top-12 bottom-14 bg-canvas z-20 hidden lg:hidden" style="opacity: 0;"></div>
+
+    <!-- LEFT SLIDE-OUT DRAWER (Trades List + Search & Filter) -->
+    <aside id="trade-sidebar" class="drawer-gpu fixed lg:static top-12 bottom-14 left-0 w-[280px] border-r border-hairline bg-surface flex flex-col shrink-0 z-30 overflow-hidden" style="transform: translate3d(-280px, 0, 0);">
+      <div class="p-3 border-b border-hairline shrink-0">
+        <div class="flex items-center gap-2">
+          <div class="relative flex-1 flex items-center">
+            <i data-lucide="search" class="w-3.5 h-3.5 text-txtMuted absolute left-2.5 pointer-events-none stroke-[1.5]"></i>
+            <input type="text" id="sidebar-search-input" oninput="handleSearchInput(this.value)" placeholder="Ҷустуҷӯ..." class="w-full rounded-lg border border-hairline bg-canvas pl-8 pr-7 py-1.5 text-xs text-txtPrimary placeholder:text-txtMuted" />
+            <button id="search-clear-btn" onclick="clearSearch()" title="Тоза" class="hidden absolute right-2 text-txtMuted hover:text-txtPrimary cursor-pointer">
+              <i data-lucide="x" class="w-3 h-3 stroke-[1.75]"></i>
+            </button>
+          </div>
+          <!-- Borderless Filter Icon -->
+          <button onclick="toggleFilterPanel()" id="filter-toggle-btn" title="Филтр" class="relative p-1.5 text-txtSecondary hover:text-txtPrimary transition-colors active:scale-90 cursor-pointer shrink-0">
+            <i data-lucide="sliders-horizontal" class="w-4 h-4 stroke-[1.5]"></i>
+            <span id="filter-active-dot" class="hidden w-1.5 h-1.5 rounded-full bg-emerald absolute top-1 right-1"></span>
+          </button>
+        </div>
+
+        <!-- Expandable Clean Filter Panel -->
+        <div id="sidebar-filter-panel" class="hidden mt-3 pt-3 border-t border-hairline flex flex-col gap-2.5 text-[11px]">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-txtMuted">Натиҷа</span>
+            <div class="flex items-center gap-1">
+              <button onclick="setAdvFilter('result','all')" id="af-res-all" class="px-2 py-0.5 rounded-md border border-emerald text-emerald bg-emerald/10 cursor-pointer">Ҳама</button>
+              <button onclick="setAdvFilter('result','win')" id="af-res-win" class="px-2 py-0.5 rounded-md border border-hairline text-txtSecondary hover:text-txtPrimary cursor-pointer">Фоида</button>
+              <button onclick="setAdvFilter('result','loss')" id="af-res-loss" class="px-2 py-0.5 rounded-md border border-hairline text-txtSecondary hover:text-txtPrimary cursor-pointer">Минус</button>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-txtMuted">Самт</span>
+            <div class="flex items-center gap-1 font-mono">
+              <button onclick="setAdvFilter('side','all')" id="af-side-all" class="px-2 py-0.5 rounded-md border border-emerald text-emerald bg-emerald/10 font-sans cursor-pointer">Ҳама</button>
+              <button onclick="setAdvFilter('side','BUY')" id="af-side-BUY" class="px-2 py-0.5 rounded-md border border-hairline text-txtSecondary hover:text-txtPrimary cursor-pointer">BUY</button>
+              <button onclick="setAdvFilter('side','SELL')" id="af-side-SELL" class="px-2 py-0.5 rounded-md border border-hairline text-txtSecondary hover:text-txtPrimary cursor-pointer">SELL</button>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-txtMuted">Майдон</span>
+            <select id="af-scope" onchange="setAdvFilter('scope',this.value)" class="minimal-select bg-canvas border border-hairline rounded-md px-2 py-0.5 text-[11px] text-txtPrimary cursor-pointer">
+              <option value="all">Ҳама</option>
+              <option value="note">Заметка</option>
+              <option value="psych">Ҳолат</option>
+              <option value="tag">Тег</option>
+            </select>
+          </div>
+          <div class="flex justify-end pt-0.5">
+            <button onclick="resetAllFilters()" class="text-[11px] text-txtSecondary hover:text-emerald transition-colors cursor-pointer">Тоза кардан</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Strictly Date-Grouped Trades List -->
+      <div id="trades-list" class="flex-1 overflow-y-auto"></div>
+    </aside>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 1: ГРАФИК (MAIN TRADE VIEW)                                    -->
+    <!-- =================================================================== -->
+    <main id="view-journal" class="flex-1 flex flex-col xl:flex-row min-w-0 bg-canvas overflow-y-auto xl:overflow-hidden">
+      <!-- Empty Pair State (e.g., US30) -->
+      <div id="journal-empty-state" class="hidden flex-1 flex-col items-center justify-center text-center p-8 view-animate">
+        <div class="w-12 h-12 rounded-xl border border-hairline bg-surface flex items-center justify-center text-txtSecondary mb-4">
+          <i data-lucide="candlestick-chart" class="w-6 h-6 stroke-[1.5]"></i>
+        </div>
+        <h2 class="text-sm font-semibold text-txtPrimary mb-1">Барои ин ҷуфт сабт нест</h2>
+        <p class="text-xs text-txtSecondary max-w-xs mb-5">Аввалин савдои худро илова кунед, то график ва омор фаъол шаванд.</p>
+        <button onclick="openNewTradeModal()" class="px-4 py-2 rounded-lg bg-emerald hover:bg-emerald-hover text-emerald-dark text-xs font-semibold flex items-center gap-1.5 transition-colors active:scale-95 cursor-pointer">
+          <i data-lucide="plus" class="w-3.5 h-3.5 stroke-[2.25]"></i>
+          <span>Сабти аввал</span>
+        </button>
+      </div>
+
+      <!-- Active Trade Workspace -->
+      <div id="journal-active-workspace" class="flex-1 flex flex-col xl:flex-row min-w-0 w-full">
+        <!-- CENTER: Control Strip + 8 KPI Cards + Separated Chart -->
+        <section id="chart-section" class="flex-1 flex flex-col min-w-0 xl:overflow-y-auto">
+          <!-- Control Strip -->
+          <div class="px-3 sm:px-4 py-2 border-b border-hairline bg-surface flex items-center justify-between gap-2 shrink-0">
+            <!-- Left: Trade Switcher (2 crisp lines, full date) -->
+            <div class="flex items-center gap-1 shrink-0">
+              <button onclick="navigateAdjacentTrade(1)" title="Пешина" class="text-txtSecondary hover:text-txtPrimary p-1 active:scale-90 cursor-pointer">
+                <i data-lucide="chevron-left" class="w-4 h-4 stroke-[1.5]"></i>
+              </button>
+              <div class="flex flex-col items-center justify-center leading-tight px-1 min-w-[92px]">
+                <div class="flex items-center gap-1.5">
+                  <span id="tb-side-badge" class="font-mono text-[11px] font-semibold text-emerald">BUY</span>
+                  <span id="tb-time" class="font-mono text-[11px] text-txtPrimary tabular-nums">14:15</span>
+                </div>
+                <span id="tb-date-full" class="font-mono text-[10px] text-txtSecondary tabular-nums mt-0.5 whitespace-nowrap">30 Ноя 2026</span>
+              </div>
+              <button onclick="navigateAdjacentTrade(-1)" title="Баъдина" class="text-txtSecondary hover:text-txtPrimary p-1 active:scale-90 cursor-pointer">
+                <i data-lucide="chevron-right" class="w-4 h-4 stroke-[1.5]"></i>
+              </button>
+            </div>
+
+            <!-- Right: Timeframe + Similarity + Expandable Replay -->
+            <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+              <div class="relative flex items-center">
+                <select id="tf-select" onchange="setTimeframe(this.value)" title="Таймфрейм" class="minimal-select bg-canvas border border-hairline hover:border-hairlineFocus rounded-lg pl-2 pr-5 py-0.5 font-mono text-[11px] text-emerald font-medium cursor-pointer transition-colors">
+                  <option value="M1">M1</option>
+                  <option value="M5">M5</option>
+                  <option value="M15" selected>M15</option>
+                  <option value="H1">H1</option>
+                  <option value="H4">H4</option>
+                </select>
+                <i data-lucide="chevron-down" class="w-3 h-3 text-txtSecondary pointer-events-none absolute right-1.5 stroke-[1.5]"></i>
+              </div>
+
+              <!-- Borderless Similarity Icon -->
+              <button onclick="toggleSimilarityOverlay()" id="similarity-btn" title="Монандӣ" class="text-txtSecondary hover:text-emerald transition-colors p-1 active:scale-90 cursor-pointer">
+                <i data-lucide="scan-search" class="w-4 h-4 stroke-[1.5]"></i>
+              </button>
+
+              <!-- Expandable Replay Controls -->
+              <div class="flex items-center gap-1.5">
+                <div id="replay-expanded-controls" class="hidden pop-animate items-center gap-1.5 pr-1.5 border-r border-hairline">
+                  <span id="replay-pnl-val" class="font-mono text-[11px] font-semibold tabular-nums text-txtPrimary mr-0.5">$0.00</span>
+                  <button onclick="stepReplayForward()" title="Қадам" class="text-txtSecondary hover:text-txtPrimary transition-colors p-1 active:scale-90 cursor-pointer">
+                    <i data-lucide="step-forward" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+                  </button>
+                  <button onclick="toggleReplaySpeed()" id="replay-speed-btn" title="Суръат" class="font-mono text-[11px] text-txtSecondary hover:text-txtPrimary px-0.5 cursor-pointer">1x</button>
+                  <button onclick="closeAndResetReplay()" title="Аз нав" class="text-txtSecondary hover:text-txtPrimary transition-colors p-1 active:scale-90 cursor-pointer">
+                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+                  </button>
+                </div>
+
+                <button onclick="toggleReplay()" id="replay-play-btn" title="Такрор" class="text-emerald hover:text-emerald-hover transition-colors p-1 active:scale-90 cursor-pointer">
+                  <i data-lucide="play" id="replay-play-icon" class="w-4 h-4 stroke-[1.75]"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 8 Separate KPI Cards (4x2 Grid, PnL & R:R stronger hierarchy) -->
+          <div id="trade-metrics-strip" class="grid grid-cols-4 gap-2 px-3 sm:px-4 py-3 text-[11px] font-mono tabular-nums shrink-0"></div>
+
+          <!-- Separated Soft-Rounded Chart Container -->
+          <div id="chart-card-shell" class="mx-3 sm:mx-4 mb-3 rounded-xl border border-hairline bg-surface overflow-hidden shrink-0">
+            <div id="chart-wrapper" class="chart-compact-box w-full relative bg-surface">
+              <div id="lwc-container" class="w-full h-full"></div>
+
+              <!-- Borderless Maximize / Minimize Icon -->
+              <button onclick="toggleChartFullscreen()" id="chart-expand-btn" title="Калон кардан" aria-label="Калон кардан" class="absolute top-2 right-2.5 z-20 p-1.5 text-txtSecondary hover:text-txtPrimary transition-colors active:scale-90 cursor-pointer">
+                <i data-lucide="maximize-2" id="chart-expand-icon" class="w-4 h-4 stroke-[1.5]"></i>
+              </button>
+
+              <!-- Discrete Tap-Only Floating OHLC / Trade Levels Pill -->
+              <div id="chart-tap-pill" class="hidden pop-animate absolute top-2.5 left-2.5 z-20 max-w-[calc(100%-52px)] rounded-lg border border-hairline bg-canvas/95 px-3 py-2 text-[11px] font-mono tabular-nums">
+                <div class="flex items-center justify-between gap-4 mb-1">
+                  <span id="ctp-title" class="text-[10px] font-sans font-medium text-emerald">Маълумоти шамъ</span>
+                  <button onclick="dismissChartTapPill()" title="Пӯшидан" class="text-txtSecondary hover:text-txtPrimary cursor-pointer p-0.5">
+                    <i data-lucide="x" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+                  </button>
+                </div>
+                <div id="ctp-body" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-txtPrimary"></div>
+              </div>
+
+              <!-- Similarity ("Монандӣ") Popover -->
+              <div id="similarity-overlay" class="hidden pop-animate absolute top-10 right-2.5 z-30 w-[275px] sm:w-[310px] max-h-[82%] flex flex-col rounded-xl border border-hairline bg-surface overflow-hidden">
+                <div class="px-3.5 py-2 border-b border-hairline flex items-center justify-between shrink-0">
+                  <div class="flex items-center gap-2">
+                    <i data-lucide="scan-search" class="w-3.5 h-3.5 text-emerald stroke-[1.75]"></i>
+                    <span class="text-xs font-semibold text-txtPrimary">Монандӣ</span>
+                  </div>
+                  <button onclick="closeSimilarityOverlay()" class="text-txtSecondary hover:text-txtPrimary p-0.5 cursor-pointer">
+                    <i data-lucide="x" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+                  </button>
+                </div>
+                <div id="similarity-list" class="overflow-y-auto divide-y divide-hairline"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- MINIMALIST NOTES CARD (Horizontal Scroll Strips + Borderless + at Right End) -->
+        <aside class="w-full xl:w-[370px] shrink-0 xl:h-full xl:overflow-y-auto pb-4 xl:py-3 xl:pr-4">
+          <div class="mx-3 sm:mx-4 xl:mx-0 rounded-xl border border-hairline bg-surface p-4 flex flex-col gap-3.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-txtPrimary">Заметка</span>
+              <div id="note-header-action" class="flex items-center"></div>
+            </div>
+            <div id="note-panel-body" class="flex flex-col gap-3"></div>
+          </div>
+        </aside>
+      </div>
+    </main>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 2: ДАШБОРД (GUARDRAIL + KPIs + EQUITY + SESSIONS + DISCIPLINE) -->
+    <!-- =================================================================== -->
+    <main id="view-dashboard" class="hidden flex-1 overflow-y-auto bg-canvas px-3 sm:px-4 py-4">
+      <div class="max-w-5xl mx-auto flex flex-col gap-4 pb-6 view-animate">
+        <!-- Header -->
+        <div class="flex items-end justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <h1 class="text-base font-semibold text-txtPrimary">Омори умумӣ</h1>
+            <span id="dash-pair-label" class="font-mono text-[11px] text-emerald bg-surface border border-hairline px-2 py-0.5 rounded-md">XAUUSD</span>
+          </div>
+          <div class="text-right">
+            <span class="text-[10px] text-txtSecondary block">Баланси ҷорӣ</span>
+            <span id="dash-balance" class="font-mono text-base sm:text-lg font-semibold text-txtPrimary tabular-nums">$0.00</span>
+          </div>
+        </div>
+
+        <!-- Slim 2px Daily Loss Guardrail Bar -->
+        <div class="rounded-xl border border-hairline bg-surface px-4 py-3 flex flex-col gap-2">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2">
+              <i data-lucide="shield-alert" id="guardrail-icon" class="w-4 h-4 text-emerald stroke-[1.5]"></i>
+              <span class="font-medium text-txtPrimary">Лимити рӯзона</span>
+              <span id="guardrail-today-pnl" class="font-mono font-semibold text-emerald tabular-nums">+$0.00</span>
+            </div>
+            <span id="guardrail-limit-text" class="font-mono text-[11px] text-txtSecondary tabular-nums">0.0% / -3.0%</span>
+          </div>
+          <div class="w-full h-[2px] bg-canvas rounded-full overflow-hidden">
+            <div id="guardrail-bar" class="h-full bg-emerald transition-all duration-500" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- 4 Separate KPI Cards -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="rounded-lg border border-hairline bg-surface p-4 flex flex-col gap-1">
+            <span class="text-[11px] text-txtSecondary">Фоидаи соф</span>
+            <span id="dash-net-pnl" class="font-mono text-lg sm:text-xl font-semibold text-emerald tabular-nums">$0.00</span>
+            <span id="dash-net-pct" class="font-mono text-[11px] text-txtMuted tabular-nums">0.0%</span>
+          </div>
+          <div class="rounded-lg border border-hairline bg-surface p-4 flex flex-col gap-1">
+            <span class="text-[11px] text-txtSecondary">Win Rate</span>
+            <span id="dash-winrate" class="font-mono text-lg sm:text-xl font-semibold text-txtPrimary tabular-nums">0.0%</span>
+            <span id="dash-wl-count" class="font-mono text-[11px] text-txtMuted tabular-nums">0 / 0</span>
+          </div>
+          <div class="rounded-lg border border-hairline bg-surface p-4 flex flex-col gap-1">
+            <span class="text-[11px] text-txtSecondary">Profit Factor</span>
+            <span id="dash-pf" class="font-mono text-lg sm:text-xl font-semibold text-txtPrimary tabular-nums">0.00</span>
+            <span id="dash-avg-rr" class="font-mono text-[11px] text-txtMuted tabular-nums">0.00R</span>
+          </div>
+          <div class="rounded-lg border border-hairline bg-surface p-4 flex flex-col gap-1">
+            <span class="text-[11px] text-txtSecondary">Макс. просадка</span>
+            <span id="dash-dd" class="font-mono text-lg sm:text-xl font-semibold text-crimson tabular-nums">$0.00</span>
+            <span id="dash-dd-pct" class="font-mono text-[11px] text-txtMuted tabular-nums">0.0%</span>
+          </div>
+        </div>
+
+        <!-- Interactive Flat Equity Curve -->
+        <div class="rounded-xl border border-hairline bg-surface p-4">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-xs font-semibold text-txtPrimary">Рушди капитал</span>
+            <span id="eq-pair-label" class="font-mono text-[11px] text-txtSecondary">XAUUSD</span>
+          </div>
+          <div id="equity-chart-wrap" class="relative w-full h-[210px] sm:h-[240px]">
+            <svg id="equity-svg" class="w-full h-full overflow-visible"></svg>
+            <div id="equity-tooltip" class="hidden pointer-events-none absolute z-10 rounded-lg border border-hairline bg-canvas px-2.5 py-1.5 font-mono text-[11px] tabular-nums">
+              <div id="eq-tt-date" class="text-[10px] text-txtSecondary"></div>
+              <div id="eq-tt-val" class="font-semibold text-emerald"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sessions Analysis + Discipline Impact -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div class="rounded-xl border border-hairline bg-surface p-4 flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-txtPrimary">Сессияҳои савдо</span>
+              <span class="font-mono text-[10px] text-txtMuted">WR / PnL</span>
+            </div>
+            <div id="dash-session-breakdown" class="flex flex-col gap-3.5"></div>
+          </div>
+
+          <div class="rounded-xl border border-hairline bg-surface p-4 flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-txtPrimary">Таъсири интизом</span>
+              <span id="dash-disc-overall" class="font-mono text-xs font-semibold text-emerald tabular-nums">0%</span>
+            </div>
+            <div id="dash-disc-compare" class="grid grid-cols-2 gap-2.5"></div>
+            <div class="pt-2 border-t border-hairline">
+              <span class="text-[11px] text-txtSecondary block mb-2">Беҳтарин тегҳо</span>
+              <div id="dash-tag-breakdown" class="flex flex-col gap-2.5"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Psychology & Mood Breakdown -->
+        <div class="rounded-xl border border-hairline bg-surface p-4">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-xs font-semibold text-txtPrimary">Ҳолати равонӣ</span>
+            <span class="font-mono text-[10px] text-txtMuted">WR / PnL</span>
+          </div>
+          <div id="dash-psych-breakdown" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
+        </div>
+      </div>
+    </main>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 3: ТАҚВИМ (MOBILE 7-COL + DESKTOP 8-COL)                       -->
+    <!-- =================================================================== -->
+    <main id="view-calendar" class="hidden flex-1 overflow-y-auto bg-canvas px-3 sm:px-4 py-4">
+      <div class="max-w-5xl mx-auto flex flex-col gap-4 pb-6 view-animate">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
+            <button onclick="switchCalendarMonth(-1)" title="Моҳи пешина" class="p-1 text-txtSecondary hover:text-txtPrimary active:scale-90 cursor-pointer">
+              <i data-lucide="chevron-left" class="w-4 h-4 stroke-[1.5]"></i>
+            </button>
+            <h1 id="cal-month-title" class="text-base font-semibold text-txtPrimary min-w-[110px] text-center">Ноябр 2026</h1>
+            <button onclick="switchCalendarMonth(1)" title="Моҳи оянда" class="p-1 text-txtSecondary hover:text-txtPrimary active:scale-90 cursor-pointer">
+              <i data-lucide="chevron-right" class="w-4 h-4 stroke-[1.5]"></i>
+            </button>
+            <span id="cal-pair-label" class="font-mono text-[11px] text-emerald bg-surface border border-hairline px-2 py-0.5 rounded-md ml-1">XAUUSD</span>
+          </div>
+          <div class="hidden sm:flex items-center gap-3 text-[11px] text-txtSecondary">
+            <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald"></span>Фоида</span>
+            <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-crimson"></span>Зарар</span>
+          </div>
+        </div>
+
+        <!-- 4 Separate Monthly KPI Cards -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="rounded-lg border border-hairline bg-surface p-3.5 flex flex-col gap-1">
+            <span class="text-[11px] text-txtSecondary">Натиҷаи моҳ</span>
+            <span id="cal-month-pnl" class="font-mono text-lg font-semibold text-emerald tabular-nums">$0.00</span>
+          </div>
+          <div class="rounded-lg border border-hairline bg-surface p-3.5 flex flex-col gap-1">
+            <span class="text-[11px] text-txtSecondary">Рӯзҳои фаъол</span>
+            <span id="cal-active-days" class="font-mono text-lg font-semibold text-txtPrimary tabular-nums">0</span>
+          </div>
+          <div class="rounded-lg border border-hairline bg-surface p-3.5 flex flex-col gap-1">
+            <span class="text-[11px] text-txtSecondary">Рӯзҳои фоида</span>
+            <span id="cal-win-days" class="font-mono text-lg font-semibold text-emerald tabular-nums">0</span>
+          </div>
+          <div class="rounded-lg border border-hairline bg-surface p-3.5 flex flex-col gap-1">
+            <span class="text-[11px] text-txtSecondary">Беҳтарин рӯз</span>
+            <span id="cal-best-day" class="font-mono text-lg font-semibold text-emerald tabular-nums">$0.00</span>
+          </div>
+        </div>
+
+        <!-- DESKTOP (md+): 8-Column Full Grid -->
+        <div class="hidden md:block rounded-xl border border-hairline bg-surface p-4">
+          <div class="grid grid-cols-8 gap-2 mb-2 text-center text-[11px] font-medium text-txtSecondary">
+            <div class="py-1">Душ</div>
+            <div class="py-1">Сеш</div>
+            <div class="py-1">Чор</div>
+            <div class="py-1">Пан</div>
+            <div class="py-1">Ҷум</div>
+            <div class="py-1">Шан</div>
+            <div class="py-1">Якш</div>
+            <div class="py-1 text-emerald">Ҳафта</div>
+          </div>
+          <div id="calendar-desktop-grid" class="flex flex-col gap-2"></div>
+        </div>
+
+        <!-- MOBILE (<md): Zero-Scroll 7-Column Compact Calendar + Day Detail Card -->
+        <div class="md:hidden flex flex-col gap-3">
+          <div class="rounded-xl border border-hairline bg-surface p-3">
+            <div class="grid grid-cols-7 gap-1.5 mb-2 text-center text-[10px] font-medium text-txtSecondary">
+              <div>Дш</div><div>Сш</div><div>Чш</div><div>Пш</div><div>Ҷм</div><div>Шн</div><div>Яш</div>
+            </div>
+            <div id="calendar-mobile-grid" class="grid grid-cols-7 gap-1.5"></div>
+          </div>
+          <div id="calendar-mobile-detail" class="rounded-xl border border-hairline bg-surface p-4 flex flex-col gap-3"></div>
+        </div>
+      </div>
+    </main>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 4: ULTRA-TRANSPARENT FULLSCREEN AI CHAT (NO ACCOUNT ICON)      -->
+    <!-- =================================================================== -->
+    <main id="view-ai" class="hidden fixed inset-0 z-50 bg-canvas flex-col overflow-hidden">
+      <!-- AI History Drawer Backdrop -->
+      <div id="ai-drawer-backdrop" onclick="closeAIDrawer()" class="fixed inset-0 bg-canvas z-30 hidden" style="opacity: 0;"></div>
+
+      <!-- Unified AI History Drawer (Matches Trades Drawer DNA, NO Account Row) -->
+      <aside id="ai-drawer" class="drawer-gpu fixed inset-y-0 left-0 w-[280px] bg-surface border-r border-hairline z-40 flex flex-col" style="transform: translate3d(-280px, 0, 0);">
+        <div class="p-3 border-b border-hairline shrink-0">
+          <div class="flex items-center gap-2">
+            <div class="relative flex-1 flex items-center">
+              <i data-lucide="search" class="w-3.5 h-3.5 text-txtMuted absolute left-2.5 pointer-events-none stroke-[1.5]"></i>
+              <input type="text" id="ai-history-search" oninput="renderAISessionsList(this.value)" placeholder="Ҷустуҷӯ дар таърих..." class="w-full rounded-lg border border-hairline bg-canvas pl-8 pr-3 py-1.5 text-xs text-txtPrimary placeholder:text-txtMuted" />
+            </div>
+            <!-- Borderless Filter Toggle -->
+            <button onclick="toggleAIFilterPanel()" id="ai-filter-btn" title="Филтр" class="relative p-1.5 text-txtSecondary hover:text-txtPrimary transition-colors active:scale-90 cursor-pointer shrink-0">
+              <i data-lucide="sliders-horizontal" class="w-4 h-4 stroke-[1.5]"></i>
+              <span id="ai-filter-dot" class="hidden w-1.5 h-1.5 rounded-full bg-emerald absolute top-1 right-1"></span>
+            </button>
+          </div>
+          <!-- Compact Category Filter Row -->
+          <div id="ai-filter-panel" class="hidden mt-2.5 pt-2.5 border-t border-hairline flex items-center gap-1 overflow-x-auto no-scrollbar whitespace-nowrap" data-h-scroll="true">
+            <button onclick="setAICategoryFilter('all')" id="aif-all" class="px-2 py-0.5 rounded-md border border-emerald text-emerald bg-emerald/10 text-[11px] cursor-pointer">Ҳама</button>
+            <button onclick="setAICategoryFilter('Таҳлил')" id="aif-Таҳлил" class="px-2 py-0.5 rounded-md border border-hairline text-txtSecondary hover:text-txtPrimary text-[11px] cursor-pointer">Таҳлил</button>
+            <button onclick="setAICategoryFilter('Равонӣ')" id="aif-Равонӣ" class="px-2 py-0.5 rounded-md border border-hairline text-txtSecondary hover:text-txtPrimary text-[11px] cursor-pointer">Равонӣ</button>
+            <button onclick="setAICategoryFilter('Стратегия')" id="aif-Стратегия" class="px-2 py-0.5 rounded-md border border-hairline text-txtSecondary hover:text-txtPrimary text-[11px] cursor-pointer">Стратегия</button>
+          </div>
+        </div>
+        <!-- Date-Grouped Chat List -->
+        <div id="ai-sessions-list" class="flex-1 overflow-y-auto"></div>
+      </aside>
+
+      <!-- Transparent Frosted AI Top Bar -->
+      <header class="h-12 border-b border-hairline bg-canvas/85 backdrop-blur-md px-4 flex items-center justify-between shrink-0 z-10">
+        <button onclick="toggleAIDrawer()" id="ai-drawer-toggle-btn" title="Таърихи чат" aria-label="Таърихи чат" class="p-1 text-txtSecondary hover:text-txtPrimary transition-colors active:scale-90 cursor-pointer shrink-0">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <rect width="18" height="18" x="3" y="3" rx="2.5"></rect>
+            <line class="sidebar-icon-line" x1="7" y1="3" x2="7" y2="21"></line>
+          </svg>
+        </button>
+
+        <span id="ai-top-title" class="text-xs font-medium text-txtSecondary truncate px-3"></span>
+
+        <button onclick="createNewAISession()" title="Чати нав" aria-label="Чати нав" class="p-1 text-txtSecondary hover:text-emerald transition-colors active:scale-90 cursor-pointer shrink-0">
+          <i data-lucide="square-pen" class="w-[18px] h-[18px] stroke-[1.5]"></i>
+        </button>
+      </header>
+
+      <!-- AI Messages / Empty State -->
+      <div id="ai-scroll-container" class="flex-1 overflow-y-auto px-4">
+        <div id="ai-empty-state" class="h-full flex flex-col items-center justify-center text-center px-3">
+          <div class="mb-4 text-emerald/85">
+            <i data-lucide="sparkles" class="w-7 h-7 stroke-[1.5]"></i>
+          </div>
+          <p class="text-[15px] font-medium text-txtPrimary leading-snug max-w-xs mb-6">
+            Хуш омадед. Таҳлили савдоро оғоз кунед.
+          </p>
+          <div class="flex items-center gap-2 overflow-x-auto no-scrollbar max-w-full pb-1" data-h-scroll="true">
+            <button onclick="useQuickPrompt('Таҳлили хатогиҳо')" class="shrink-0 px-3 py-1.5 rounded-lg border border-hairline bg-surface hover:border-hairlineFocus text-xs text-txtSecondary hover:text-txtPrimary transition-colors cursor-pointer">Таҳлили хатогиҳо</button>
+            <button onclick="useQuickPrompt('Беҳтарин сессия')" class="shrink-0 px-3 py-1.5 rounded-lg border border-hairline bg-surface hover:border-hairlineFocus text-xs text-txtSecondary hover:text-txtPrimary transition-colors cursor-pointer">Беҳтарин сессия</button>
+            <button onclick="useQuickPrompt('Ҳисоботи ' + activePair)" id="ai-qp-pair" class="shrink-0 px-3 py-1.5 rounded-lg border border-hairline bg-surface hover:border-hairlineFocus text-xs text-txtSecondary hover:text-txtPrimary transition-colors cursor-pointer">Ҳисоботи XAUUSD</button>
+          </div>
+        </div>
+
+        <div id="ai-messages-stream" class="hidden max-w-2xl mx-auto py-5 flex-col gap-5"></div>
+      </div>
+
+      <!-- AI Bottom Input Bar (ONLY Borderless "+" and Emerald Send/Stop) -->
+      <div class="px-3.5 pb-4 pt-2 bg-canvas shrink-0">
+        <div class="max-w-2xl mx-auto rounded-xl border border-hairline focus-within:border-hairlineFocus bg-surface px-3.5 pt-2.5 pb-2 transition-colors flex flex-col gap-2">
+          <div id="ai-attachments-preview" class="hidden flex-wrap gap-2"></div>
+          <textarea id="ai-input" rows="1" onkeydown="handleAIKeydown(event)" oninput="autoResizeAIInput(this)" placeholder="Савол ё таҳлил..." class="w-full bg-transparent border-none text-sm text-txtPrimary placeholder:text-txtSecondary resize-none max-h-32 leading-relaxed focus:outline-none"></textarea>
+          <div class="flex items-center justify-between pt-0.5">
+            <input type="file" id="ai-file-input" multiple accept="image/*,.csv,.txt,.pdf,.json" onchange="handleAIFileSelect(event)" class="hidden" />
+            <button type="button" onclick="document.getElementById('ai-file-input').click()" title="Иловаи файл" class="p-1.5 text-txtSecondary hover:text-txtPrimary transition-colors active:scale-90 cursor-pointer">
+              <i data-lucide="plus" class="w-[18px] h-[18px] stroke-[1.5]"></i>
+            </button>
+            <button type="button" id="ai-send-btn" onclick="handleAISendOrStop()" title="Фиристодан" class="w-8 h-8 rounded-lg bg-emerald hover:bg-emerald-hover text-emerald-dark flex items-center justify-center transition-all active:scale-90 cursor-pointer">
+              <i data-lucide="arrow-up" id="ai-send-icon" class="w-4 h-4 stroke-[2.25]"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- ICONS-ONLY FIXED BOTTOM NAVIGATION BAR (Zero text labels!)            -->
+  <!-- ===================================================================== -->
+  <nav id="bottom-nav" class="fixed bottom-0 left-0 right-0 h-14 border-t border-hairline bg-canvas/95 backdrop-blur-md px-4 flex items-center justify-center z-40">
+    <div id="main-nav" class="grid grid-cols-4 h-full w-full max-w-md relative">
+      <button onclick="switchView('journal')" id="nav-journal" aria-label="График" class="h-full flex items-center justify-center text-emerald transition-all active:scale-90 cursor-pointer">
+        <i data-lucide="candlestick-chart" class="w-[21px] h-[21px] stroke-[1.5]"></i>
+      </button>
+      <button onclick="switchView('dashboard')" id="nav-dashboard" aria-label="Дашборд" class="h-full flex items-center justify-center text-[#6B7280] hover:text-txtPrimary transition-all active:scale-90 cursor-pointer">
+        <i data-lucide="bar-chart-2" class="w-[21px] h-[21px] stroke-[1.5]"></i>
+      </button>
+      <button onclick="switchView('calendar')" id="nav-calendar" aria-label="Тақвим" class="h-full flex items-center justify-center text-[#6B7280] hover:text-txtPrimary transition-all active:scale-90 cursor-pointer">
+        <i data-lucide="calendar" class="w-[21px] h-[21px] stroke-[1.5]"></i>
+      </button>
+      <button onclick="switchView('ai')" id="nav-ai" aria-label="AI" class="h-full flex items-center justify-center text-[#6B7280] hover:text-txtPrimary transition-all active:scale-90 cursor-pointer">
+        <i data-lucide="sparkles" class="w-[21px] h-[21px] stroke-[1.5]"></i>
+      </button>
+      <span id="nav-indicator" class="absolute top-0 left-0 h-[2px] bg-emerald pointer-events-none"></span>
+    </div>
+  </nav>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: NEW TRADE (+)                                                -->
+  <!-- ===================================================================== -->
+  <div id="new-trade-modal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-canvas/85 p-4 overflow-y-auto">
+    <div class="pop-animate w-full max-w-md rounded-xl border border-hairline bg-surface overflow-hidden my-auto">
+      <div class="px-5 py-3.5 border-b border-hairline flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <span class="text-xs font-semibold text-txtPrimary">Сабти нав</span>
+          <span id="m-pair-badge" class="font-mono text-[11px] text-emerald">XAUUSD</span>
+        </div>
+        <button onclick="closeNewTradeModal()" class="text-txtSecondary hover:text-txtPrimary transition-colors p-1 cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4 stroke-[1.5]"></i>
+        </button>
+      </div>
+
+      <form onsubmit="handleAddTodayTrade(event)" class="p-5 flex flex-col gap-3.5 text-xs max-h-[82dvh] overflow-y-auto">
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" id="m-btn-buy" onclick="setModalSide('BUY')" class="py-2 rounded-lg font-mono font-semibold text-xs border border-emerald bg-emerald/15 text-emerald transition-colors cursor-pointer">BUY</button>
+          <button type="button" id="m-btn-sell" onclick="setModalSide('SELL')" class="py-2 rounded-lg font-mono font-semibold text-xs border border-hairline bg-canvas text-txtSecondary hover:text-txtPrimary transition-colors cursor-pointer">SELL</button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-[11px] text-txtSecondary block mb-1">Нархи даромад</label>
+            <input type="number" step="any" id="m-entry" oninput="updateModalPreview()" required class="w-full rounded-lg border border-hairline bg-canvas px-3 py-2 text-txtPrimary font-mono" />
+          </div>
+          <div>
+            <label class="text-[11px] text-txtSecondary block mb-1">Нархи баромад</label>
+            <input type="number" step="any" id="m-exit" oninput="updateModalPreview()" required class="w-full rounded-lg border border-hairline bg-canvas px-3 py-2 text-txtPrimary font-mono" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-[11px] text-txtSecondary block mb-1">Stop-Loss</label>
+            <input type="number" step="any" id="m-sl" oninput="updateModalPreview()" required class="w-full rounded-lg border border-hairline bg-canvas px-3 py-2 text-txtPrimary font-mono" />
+          </div>
+          <div>
+            <label class="text-[11px] text-txtSecondary block mb-1">Take-Profit</label>
+            <input type="number" step="any" id="m-tp" oninput="updateModalPreview()" required class="w-full rounded-lg border border-hairline bg-canvas px-3 py-2 text-txtPrimary font-mono" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2.5">
+          <div>
+            <label class="text-[11px] text-txtSecondary block mb-1">Ҳаҷм (Лот)</label>
+            <input type="number" step="0.01" min="0.01" id="m-lots" value="0.50" oninput="updateModalPreview()" required class="w-full rounded-lg border border-hairline bg-canvas px-2.5 py-2 text-txtPrimary font-mono" />
+          </div>
+          <div>
+            <label class="text-[11px] text-txtSecondary block mb-1">Плечо</label>
+            <select id="m-leverage" onchange="updateModalPreview()" class="w-full rounded-lg border border-hairline bg-canvas px-2 py-2 text-txtPrimary font-mono">
+              <option value="50">1:50</option>
+              <option value="100">1:100</option>
+              <option value="200">1:200</option>
+              <option value="500" selected>1:500</option>
+              <option value="1000">1:1000</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-[11px] text-txtSecondary block mb-1">Соат</label>
+            <input type="time" id="m-time" required class="w-full rounded-lg border border-hairline bg-canvas px-2 py-2 text-txtPrimary font-mono" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 px-3 py-2.5 rounded-lg border border-hairline bg-canvas font-mono text-[11px] tabular-nums">
+          <div>
+            <span class="text-txtSecondary font-sans text-[10px] block">Маржа</span>
+            <span id="m-preview-margin" class="text-txtPrimary font-medium">$0.00</span>
+          </div>
+          <div>
+            <span class="text-txtSecondary font-sans text-[10px] block">R:R</span>
+            <span id="m-preview-rr" class="text-emerald font-medium">+0.0R</span>
+          </div>
+          <div class="text-right">
+            <span class="text-txtSecondary font-sans text-[10px] block">PnL</span>
+            <span id="m-preview-pnl" class="text-emerald font-semibold">+$0.00</span>
+          </div>
+        </div>
+
+        <!-- Horizontal Scrollable Tags + Borderless "+" at Right End -->
+        <div>
+          <label class="text-[11px] text-txtSecondary block mb-1.5">Тегҳо</label>
+          <div id="m-tag-row" class="flex items-center gap-2"></div>
+        </div>
+
+        <!-- Horizontal Scrollable Emotions + Borderless "+" at Right End -->
+        <div>
+          <label class="text-[11px] text-txtSecondary block mb-1.5">Ҳолати равонӣ</label>
+          <div id="m-psych-row" class="flex items-center gap-2"></div>
+        </div>
+
+        <!-- Horizontal Scrollable Discipline Rules + Borderless "+" at Right End -->
+        <div>
+          <label class="text-[11px] text-txtSecondary block mb-1.5">Интизом</label>
+          <div id="m-rule-row" class="flex items-center gap-2"></div>
+        </div>
+
+        <div>
+          <label class="text-[11px] text-txtSecondary block mb-1.5">Скриншот</label>
+          <div class="flex flex-wrap items-center gap-2">
+            <input type="file" id="m-shot-input" accept="image/*" onchange="handleModalScreenshotUpload(event)" class="hidden" />
+            <button type="button" onclick="document.getElementById('m-shot-input').click()" class="h-10 px-3 rounded-lg border border-dashed border-hairline hover:border-emerald text-txtSecondary hover:text-emerald flex items-center gap-1.5 text-[11px] transition-colors cursor-pointer">
+              <i data-lucide="image-plus" class="w-4 h-4 stroke-[1.5]"></i>
+              <span>Иловаи расм</span>
+            </button>
+            <div id="m-shots-preview" class="flex flex-wrap gap-2"></div>
+          </div>
+        </div>
+
+        <div>
+          <label class="text-[11px] text-txtSecondary block mb-1">Заметка</label>
+          <textarea id="m-note" rows="2" placeholder="Сабаби даромад..." class="w-full rounded-lg border border-hairline bg-canvas p-2.5 text-xs text-txtPrimary placeholder:text-txtMuted resize-none"></textarea>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-hairline">
+          <button type="button" onclick="closeNewTradeModal()" class="px-3.5 py-1.5 rounded-lg text-txtSecondary hover:text-txtPrimary transition-colors cursor-pointer">Бекор</button>
+          <button type="submit" class="px-4 py-1.5 rounded-lg bg-emerald hover:bg-emerald-hover text-emerald-dark font-semibold transition-colors cursor-pointer">Сабт</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: SETTINGS (Танзимот)                                          -->
+  <!-- ===================================================================== -->
+  <div id="settings-modal" class="fixed inset-0 z-[75] hidden items-center justify-center bg-canvas/85 p-4">
+    <div class="pop-animate w-full max-w-sm rounded-xl border border-hairline bg-surface overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-hairline flex items-center justify-between">
+        <span class="text-xs font-semibold text-txtPrimary">Танзимот</span>
+        <button onclick="closeSettingsModal()" class="text-txtSecondary hover:text-txtPrimary transition-colors p-1 cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4 stroke-[1.5]"></i>
+        </button>
+      </div>
+      <div class="p-5 flex flex-col gap-4 text-xs">
+        <div>
+          <label class="text-[11px] text-txtSecondary block mb-1.5">Баланси аввалия ($)</label>
+          <input type="number" step="100" min="100" id="set-initial-balance" class="w-full rounded-lg border border-hairline bg-canvas px-3 py-2 text-txtPrimary font-mono" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-[11px] text-txtSecondary block mb-1.5">Лимити рӯзона (%)</label>
+            <input type="number" step="0.5" min="0.5" max="20" id="set-daily-limit" class="w-full rounded-lg border border-hairline bg-canvas px-3 py-2 text-txtPrimary font-mono" />
+          </div>
+          <div>
+            <label class="text-[11px] text-txtSecondary block mb-1.5">Плечои пешфарз</label>
+            <select id="set-default-leverage" class="w-full rounded-lg border border-hairline bg-canvas px-2.5 py-2 text-txtPrimary font-mono">
+              <option value="50">1:50</option>
+              <option value="100">1:100</option>
+              <option value="200">1:200</option>
+              <option value="500">1:500</option>
+              <option value="1000">1:1000</option>
+            </select>
+          </div>
+        </div>
+        <button onclick="saveSettings()" class="w-full py-2 rounded-lg bg-emerald hover:bg-emerald-hover text-emerald-dark font-semibold transition-colors cursor-pointer">Захира кардан</button>
+
+        <div class="pt-3 border-t border-hairline flex flex-col gap-2">
+          <span class="text-[11px] text-txtSecondary">Захира ва воридкунии маълумот</span>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="exportDataJSON()" class="py-2 px-3 rounded-lg border border-hairline bg-canvas hover:border-hairlineFocus text-txtPrimary flex items-center justify-center gap-1.5 transition-colors cursor-pointer">
+              <i data-lucide="download" class="w-3.5 h-3.5 text-emerald stroke-[1.5]"></i>
+              <span>Экспорт JSON</span>
+            </button>
+            <button onclick="exportDataCSV()" class="py-2 px-3 rounded-lg border border-hairline bg-canvas hover:border-hairlineFocus text-txtPrimary flex items-center justify-center gap-1.5 transition-colors cursor-pointer">
+              <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-emerald stroke-[1.5]"></i>
+              <span>Экспорт CSV</span>
+            </button>
+          </div>
+          <input type="file" id="import-json-input" accept=".json" onchange="importDataJSON(event)" class="hidden" />
+          <button onclick="document.getElementById('import-json-input').click()" class="w-full py-2 px-3 rounded-lg border border-hairline bg-canvas hover:border-emerald text-txtSecondary hover:text-txtPrimary flex items-center justify-center gap-1.5 transition-colors cursor-pointer">
+            <i data-lucide="upload" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+            <span>Импорт JSON</span>
+          </button>
+          <button onclick="resetDemoData()" class="w-full py-2 px-3 rounded-lg border border-hairline bg-canvas hover:border-crimson text-txtMuted hover:text-crimson flex items-center justify-center gap-1.5 transition-colors cursor-pointer mt-1">
+            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+            <span>Барқарорсозии маълумот</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- LIGHTBOX: FULLSCREEN SCREENSHOT VIEWER                                -->
+  <!-- ===================================================================== -->
+  <div id="screenshot-lightbox" onclick="closeLightbox()" class="fixed inset-0 z-[90] hidden items-center justify-center bg-canvas/95 p-4">
+    <button onclick="closeLightbox()" title="Пӯшидан" class="fixed top-4 right-4 text-txtSecondary hover:text-txtPrimary p-2 cursor-pointer z-10">
+      <i data-lucide="x" class="w-6 h-6 stroke-[1.5]"></i>
+    </button>
+    <img id="lightbox-img" src="" alt="Скриншот" onclick="event.stopPropagation()" class="max-w-full max-h-[88dvh] rounded-xl border border-hairline object-contain pop-animate" />
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- COMPLETE APPLICATION SCRIPT                                           -->
+  <!-- ===================================================================== -->
+  <script>
+    const TODAY_ISO = '2026-11-30';
+    const DRAWER_WIDTH = 280;
+    const STORAGE_KEY = 'tj_trades_v3';
+    const SETTINGS_KEY = 'tj_settings_v3';
+    const PSYCH_KEY = 'tj_psych_v3';
+    const TAGS_KEY = 'tj_tags_v3';
+    const RULES_KEY = 'tj_rules_v3';
+    const AI_KEY = 'tj_ai_v3';
+
+    const PAIR_CONFIG = {
+      XAUUSD: { decimals: 2, contractSize: 100, defaultEntry: 2648.00, defaultExit: 2656.50, defaultSL: 2644.50, defaultTP: 2657.00, defaultLot: 0.50, volatility: 2.1 },
+      EURUSD: { decimals: 5, contractSize: 100000, defaultEntry: 1.05420, defaultExit: 1.05890, defaultSL: 1.05220, defaultTP: 1.05920, defaultLot: 1.00, volatility: 0.0014 },
+      GBPUSD: { decimals: 5, contractSize: 100000, defaultEntry: 1.26800, defaultExit: 1.27350, defaultSL: 1.26550, defaultTP: 1.27400, defaultLot: 0.80, volatility: 0.0018 },
+      BTCUSD: { decimals: 2, contractSize: 1, defaultEntry: 94200.00, defaultExit: 95450.00, defaultSL: 93650.00, defaultTP: 95500.00, defaultLot: 0.50, volatility: 380.0 },
+      US30:   { decimals: 2, contractSize: 1, defaultEntry: 44620.00, defaultExit: 44880.00, defaultSL: 44520.00, defaultTP: 44900.00, defaultLot: 2.00, volatility: 85.0 }
+    };
+
+    const MONTHS_TG = ['Январ', 'Феврал', 'Март', 'Апрел', 'Май', 'Июн', 'Июл', 'Август', 'Сентябр', 'Октябр', 'Ноябр', 'Декабр'];
+    const MONTHS_SHORT_TG = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
+
+    let settings = { initialBalance: 10000, dailyLossLimitPct: 3.0, defaultLeverage: 500 };
+    let psychologyOptions = ['Ором', 'Боэътимод', 'Шитобкор', 'Тарс', 'FOMO'];
+    let tagOptions = ['#SMC', '#FVG', '#London', '#Breakout', '#Liquidity', '#NY'];
+    let ruleOptions = ['Бо тренд', 'SL гузошта шуд', 'Риск ≤ 1%', 'Бе хабарҳо'];
+
+    // Rich Tajik Demo Dataset: XAUUSD (6), EURUSD (3), GBPUSD (2), BTCUSD (2), US30 (0)
+    const INITIAL_TRADES = [
+      // XAUUSD — Today (30 Ноя 2026) Editable
+      { id: 'tr-x1', pair: 'XAUUSD', dateISO: '2026-11-30', dateLabel: '30 Ноя', time: '14:15', side: 'BUY', lots: 0.60, leverage: 500, entry: 2642.50, exit: 2651.00, sl: 2639.50, tp: 2651.20, pnl: 510.00, rr: 2.8, note: 'Тозакунии ликвиднокии Осиё ва бозгашти дақиқ ба FVG дар M15 бо тасдиқи сохтор.', psychology: 'Ором', tags: ['#SMC', '#FVG', '#London'], checklist: ['Бо тренд', 'SL гузошта шуд', 'Риск ≤ 1%', 'Бе хабарҳо'], screenshots: [], locked: false, entryIdx: 24, exitIdx: 48 },
+      { id: 'tr-x2', pair: 'XAUUSD', dateISO: '2026-11-30', dateLabel: '30 Ноя', time: '16:40', side: 'SELL', lots: 0.40, leverage: 500, entry: 2654.20, exit: 2657.80, sl: 2657.80, tp: 2645.00, pnl: -144.00, rr: -1.0, note: 'Воридшавии бармаҳал бар зидди импулси Ню-Йорк бидуни интизории тасдиқ.', psychology: 'Шитобкор', tags: ['#NY', '#Breakout'], checklist: ['SL гузошта шуд', 'Риск ≤ 1%'], screenshots: [], locked: false, entryIdx: 26, exitIdx: 39 },
+      // XAUUSD — Archived (25-29 Ноя 2026) Immutable
+      { id: 'tr-x3', pair: 'XAUUSD', dateISO: '2026-11-29', dateLabel: '29 Ноя', time: '11:20', side: 'SELL', lots: 0.50, leverage: 500, entry: 2664.80, exit: 2655.60, sl: 2668.30, tp: 2655.00, pnl: 460.00, rr: 2.6, note: 'Ретести дақиқи Order Block дар H1 бо импулси қавии сессияи Лондон.', psychology: 'Боэътимод', tags: ['#SMC', '#London'], checklist: ['Бо тренд', 'SL гузошта шуд', 'Риск ≤ 1%', 'Бе хабарҳо'], screenshots: [], locked: true, entryIdx: 22, exitIdx: 49 },
+      { id: 'tr-x4', pair: 'XAUUSD', dateISO: '2026-11-28', dateLabel: '28 Ноя', time: '17:10', side: 'BUY', lots: 0.70, leverage: 500, entry: 2631.00, exit: 2640.50, sl: 2627.20, tp: 2641.00, pnl: 665.00, rr: 2.5, note: 'Гирифтани ликвиднокии поён ва ҳаракати тоза ба самти Take-Profit.', psychology: 'Ором', tags: ['#FVG', '#Liquidity', '#NY'], checklist: ['Бо тренд', 'SL гузошта шуд', 'Риск ≤ 1%', 'Бе хабарҳо'], screenshots: [], locked: true, entryIdx: 21, exitIdx: 50 },
+      { id: 'tr-x5', pair: 'XAUUSD', dateISO: '2026-11-26', dateLabel: '26 Ноя', time: '05:45', side: 'BUY', lots: 0.50, leverage: 200, entry: 2636.40, exit: 2633.10, sl: 2633.10, tp: 2644.00, pnl: -165.00, rr: -1.0, note: 'Савдо дар сессияи Осиё бо волатилнокии паст ва шитоби FOMO.', psychology: 'FOMO', tags: ['#FVG'], checklist: ['SL гузошта шуд'], screenshots: [], locked: true, entryIdx: 25, exitIdx: 37 },
+      { id: 'tr-x6', pair: 'XAUUSD', dateISO: '2026-11-25', dateLabel: '25 Ноя', time: '15:30', side: 'SELL', lots: 0.60, leverage: 500, entry: 2648.90, exit: 2639.40, sl: 2652.50, tp: 2639.00, pnl: 570.00, rr: 2.6, note: 'Бозгашт ба 50% FVG пас аз шикасти сохтори M15 дар Ню-Йорк.', psychology: 'Ором', tags: ['#FVG', '#NY'], checklist: ['Бо тренд', 'SL гузошта шуд', 'Риск ≤ 1%', 'Бе хабарҳо'], screenshots: [], locked: true, entryIdx: 23, exitIdx: 47 },
+
+      // EURUSD (3)
+      { id: 'tr-e1', pair: 'EURUSD', dateISO: '2026-11-30', dateLabel: '30 Ноя', time: '10:15', side: 'BUY', lots: 1.00, leverage: 500, entry: 1.05320, exit: 1.05740, sl: 1.05170, tp: 1.05750, pnl: 420.00, rr: 2.8, note: 'Тозакунии сатҳи поёнии Осиё ва реаксияи хуб аз FVG.', psychology: 'Ором', tags: ['#SMC', '#London'], checklist: ['Бо тренд', 'SL гузошта шуд', 'Риск ≤ 1%', 'Бе хабарҳо'], screenshots: [], locked: false, entryIdx: 23, exitIdx: 47 },
+      { id: 'tr-e2', pair: 'EURUSD', dateISO: '2026-11-28', dateLabel: '28 Ноя', time: '16:45', side: 'SELL', lots: 0.80, leverage: 500, entry: 1.05890, exit: 1.06090, sl: 1.06090, tp: 1.05350, pnl: -160.00, rr: -1.0, note: 'Фурӯш бар зидди тренди асосии рӯзона.', psychology: 'Шитобкор', tags: ['#NY'], checklist: ['SL гузошта шуд'], screenshots: [], locked: true, entryIdx: 25, exitIdx: 39 },
+      { id: 'tr-e3', pair: 'EURUSD', dateISO: '2026-11-26', dateLabel: '26 Ноя', time: '11:30', side: 'BUY', lots: 1.00, leverage: 500, entry: 1.04910, exit: 1.05290, sl: 1.04760, tp: 1.05300, pnl: 380.00, rr: 2.5, note: 'Импулси тоза пас аз кушодашавии Лондон.', psychology: 'Боэътимод', tags: ['#Breakout', '#London'], checklist: ['Бо тренд', 'SL гузошта шуд', 'Риск ≤ 1%', 'Бе хабарҳо'], screenshots: [], locked: true, entryIdx: 22, exitIdx: 48 },
+
+      // GBPUSD (2)
+      { id: 'tr-g1', pair: 'GBPUSD', dateISO: '2026-11-30', dateLabel: '30 Ноя', time: '11:05', side: 'SELL', lots: 0.80, leverage: 500, entry: 1.27240, exit: 1.26790, sl: 1.27420, tp: 1.26750, pnl: 360.00, rr: 2.5, note: 'Реаксияи дақиқ аз сатҳи муқовимати H1.', psychology: 'Ором', tags: ['#SMC', '#London'], checklist: ['Бо тренд', 'SL гузошта шуд', 'Риск ≤ 1%', 'Бе хабарҳо'], screenshots: [], locked: false, entryIdx: 24, exitIdx: 47 },
+      { id: 'tr-g2', pair: 'GBPUSD', dateISO: '2026-11-27', dateLabel: '27 Ноя', time: '16:20', side: 'BUY', lots: 0.50, leverage: 500, entry: 1.26400, exit: 1.26180, sl: 1.26180, tp: 1.27000, pnl: -110.00, rr: -1.0, note: 'Шитоби пеш аз хабари макроиқтисодӣ.', psychology: 'Тарс', tags: ['#NY'], checklist: ['SL гузошта шуд'], screenshots: [], locked: true, entryIdx: 26, exitIdx: 38 },
+
+      // BTCUSD (2)
+      { id: 'tr-b1', pair: 'BTCUSD', dateISO: '2026-11-30', dateLabel: '30 Ноя', time: '12:20', side: 'BUY', lots: 0.50, leverage: 100, entry: 93800.00, exit: 95100.00, sl: 93250.00, tp: 95150.00, pnl: 650.00, rr: 2.4, note: 'Шикасти муқовимати H1 ва идомаи тренди болоравӣ.', psychology: 'Боэътимод', tags: ['#Breakout', '#NY'], checklist: ['Бо тренд', 'SL гузошта шуд', 'Риск ≤ 1%', 'Бе хабарҳо'], screenshots: [], locked: false, entryIdx: 22, exitIdx: 49 },
+      { id: 'tr-b2', pair: 'BTCUSD', dateISO: '2026-11-27', dateLabel: '27 Ноя', time: '18:05', side: 'SELL', lots: 0.40, leverage: 100, entry: 95400.00, exit: 94450.00, sl: 95850.00, tp: 94400.00, pnl: 380.00, rr: 2.1, note: 'Тозакунии ликвиднокии боло ва бозгашти тез.', psychology: 'Ором', tags: ['#Liquidity', '#NY'], checklist: ['Бо тренд', 'SL гузошта шуд', 'Риск ≤ 1%', 'Бе хабарҳо'], screenshots: [], locked: true, entryIdx: 24, exitIdx: 46 }
+    ];
+
+    const INITIAL_AI_SESSIONS = [
+      { id: 'ai-1', title: 'Таҳлили XAUUSD', dateGroup: '30 НОЯ 2026', category: 'Таҳлил', messages: [] },
+      { id: 'ai-2', title: 'Назорат бар FOMO дар Осиё', dateGroup: '29 НОЯ 2026', category: 'Равонӣ', messages: [
+        { role: 'user', text: 'Чаро дар сессияи Осиё бештар зарар мебинам?', attachments: [] },
+        { role: 'assistant', text: 'Дар сессияи Осиё волатилнокӣ паст буда, аксари зарарҳои шумо бо ҳолати FOMO ва вайрон кардани қоидаи интизом алоқаманданд.', stats: [{ label: 'Осиё', val: '-$165', pos: false }, { label: 'Лондон', val: '+$970', pos: true }], attachments: [] }
+      ]},
+      { id: 'ai-3', title: 'Беҳтарин сетапҳои SMC', dateGroup: '25 НОЯ 2026', category: 'Стратегия', messages: [
+        { role: 'user', text: 'Кадом тег дар XAUUSD беҳтарин натиҷа медиҳад?', attachments: [] },
+        { role: 'assistant', text: 'Омезиши #SMC ва #FVG дар сессияҳои Лондон ва Ню-Йорк бо интизоми 100% баландтарин Win Rate ва Profit Factor-ро нишон медиҳад.', stats: [{ label: '#SMC', val: '100% WR', pos: true }, { label: '#FVG', val: '+$1,580', pos: true }], attachments: [] }
+      ]}
+    ];
+
+    // GLOBAL STATE
+    let trades = [];
+    let activePair = 'XAUUSD';
+    let activeView = 'journal';
+    let previousMainView = 'journal';
+    let viewHistoryStack = ['journal'];
+    let selectedTradeId = null;
+    let currentTimeframe = 'M15';
+    let currentCandles = [];
+
+    let calYear = 2026;
+    let calMonth = 10; // 10 = November 2026 (matches demo dataset)
+    let selectedMobileDay = 30;
+
+    let isDesktopSidebarOpen = true;
+    let isMobileSidebarOpen = false;
+    let isChartFullscreen = false;
+    let isAIDrawerOpen = false;
+    let isNewTradeModalOpen = false;
+    let isSettingsModalOpen = false;
+    let isLightboxOpen = false;
+    let isSimilarityOpen = false;
+    let isNoteEditorExpanded = false;
+    let aiBackPressTime = 0;
+
+    let searchQuery = '';
+    let advFilter = { result: 'all', side: 'all', scope: 'all' };
+    let aiCategoryFilter = 'all';
+
+    let lwChart = null;
+    let candleSeries = null;
+    let activePriceLines = [];
+    let showChartLevels = false;
+    let lastTapInfo = null;
+
+    let isReplayActive = false;
+    let isReplaying = false;
+    let replayTimer = null;
+    let replayVisibleCount = 64;
+    let replaySpeed = 1;
+
+    let modalSide = 'BUY';
+    let modalPsych = 'Ором';
+    let modalTags = ['#SMC'];
+    let modalRules = [...ruleOptions];
+    let modalScreenshots = [];
+
+    let aiSessions = [];
+    let activeAISessionId = null;
+    let pendingAttachments = [];
+    let isAIStreaming = false;
+    let aiStreamInterval = null;
+
+    // =========================================================================
+    // STORAGE & HELPERS
+    // =========================================================================
+    function loadAllData() {
+      try {
+        const sSet = localStorage.getItem(SETTINGS_KEY);
+        if (sSet) settings = { ...settings, ...JSON.parse(sSet) };
+        const sp = localStorage.getItem(PSYCH_KEY);
+        if (sp) { const p = JSON.parse(sp); if (Array.isArray(p) && p.length) psychologyOptions = p; }
+        const st = localStorage.getItem(TAGS_KEY);
+        if (st) { const t = JSON.parse(st); if (Array.isArray(t) && t.length) tagOptions = t; }
+        const sr = localStorage.getItem(RULES_KEY);
+        if (sr) { const r = JSON.parse(sr); if (Array.isArray(r) && r.length) ruleOptions = r; }
+
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          trades = (Array.isArray(parsed) && parsed.length) ? parsed : JSON.parse(JSON.stringify(INITIAL_TRADES));
+        } else {
+          trades = JSON.parse(JSON.stringify(INITIAL_TRADES));
+          persistTrades();
+        }
+
+        const rawAI = localStorage.getItem(AI_KEY);
+        if (rawAI) {
+          const parsedAI = JSON.parse(rawAI);
+          aiSessions = (Array.isArray(parsedAI) && parsedAI.length) ? parsedAI : JSON.parse(JSON.stringify(INITIAL_AI_SESSIONS));
+        } else {
+          aiSessions = JSON.parse(JSON.stringify(INITIAL_AI_SESSIONS));
+          persistAISessions();
+        }
+      } catch (e) {
+        trades = JSON.parse(JSON.stringify(INITIAL_TRADES));
+        aiSessions = JSON.parse(JSON.stringify(INITIAL_AI_SESSIONS));
+      }
+      activeAISessionId = aiSessions[0].id;
+    }
+
+    function persistTrades() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(trades)); } catch (e) {} }
+    function persistSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {} }
+    function persistOptions() {
+      try {
+        localStorage.setItem(PSYCH_KEY, JSON.stringify(psychologyOptions));
+        localStorage.setItem(TAGS_KEY, JSON.stringify(tagOptions));
+        localStorage.setItem(RULES_KEY, JSON.stringify(ruleOptions));
+      } catch (e) {}
+    }
+    function persistAISessions() { try { localStorage.setItem(AI_KEY, JSON.stringify(aiSessions)); } catch (e) {} }
+
+    function getPairTrades(pair = activePair) { return trades.filter(t => (t.pair || 'XAUUSD') === pair); }
+    function getPairCfg(pair = activePair) { return PAIR_CONFIG[pair] || PAIR_CONFIG.XAUUSD; }
+    function isTradeEditable(trade) { return trade.dateISO === TODAY_ISO && !trade.locked; }
+    function escapeHtml(str) { return (str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+    function getTradeDisciplinePct(trade) {
+      const checked = Array.isArray(trade.checklist) ? trade.checklist.length : 0;
+      const total = Math.max(1, ruleOptions.length);
+      return Math.min(100, Math.round((checked / total) * 100));
+    }
+
+    function getTradeSession(timeStr) {
+      const h = parseInt((timeStr || '12:00').split(':')[0], 10);
+      if (h < 9) return 'Осиё';
+      if (h < 15) return 'Лондон';
+      return 'Ню-Йорк';
+    }
+
+    function getSessionShortBadge(timeStr) {
+      const h = parseInt((timeStr || '12:00').split(':')[0], 10);
+      if (h < 9) return 'ASIA';
+      if (h < 15) return 'LDN';
+      return 'NY';
+    }
+
+    // EaseOutExpo smooth count-up from 0
+    function animateNumber(el, target, formatter, duration = 820) {
+      if (!el) return;
+      if (el._animFrame) cancelAnimationFrame(el._animFrame);
+      const startTime = performance.now();
+      const step = (now) => {
+        const progress = Math.min((now - startTime) / duration, 1);
+        const eased = progress === 1 ? 1 : 1 - Math.pow(2, -10 * progress);
+        el.textContent = formatter(progress < 1 ? target * eased : target);
+        if (progress < 1) el._animFrame = requestAnimationFrame(step);
+        else el._animFrame = null;
+      };
+      el.textContent = formatter(0);
+      el._animFrame = requestAnimationFrame(step);
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      t.classList.remove('hidden'); t.classList.add('flex');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { t.classList.add('hidden'); t.classList.remove('flex'); }, 2000);
+    }
+
+    // =========================================================================
+    // PHYSICS-BASED VELOCITY SWIPE GESTURE CONTROLLER
+    // =========================================================================
+    class DrawerGestureController {
+      constructor() {
+        this.tracking = false;
+        this.locked = null; // 'h' | 'v' | null
+        this.startX = 0;
+        this.startY = 0;
+        this.lastX = 0;
+        this.prevX = 0;
+        this.lastTime = 0;
+        this.prevTime = 0;
+        this.targetDrawer = null; // 'main' | 'ai'
+        this.wasOpen = false;
+        this.bind();
+      }
+
+      getActiveContext() {
+        if (isLightboxOpen || isNewTradeModalOpen || isSettingsModalOpen || isChartFullscreen) return null;
+        if (activeView === 'ai') {
+          return {
+            type: 'ai',
+            el: document.getElementById('ai-drawer'),
+            backdrop: document.getElementById('ai-drawer-backdrop'),
+            isOpen: () => isAIDrawerOpen,
+            setOpen: (open, duration) => setAIDrawerState(open, duration)
+          };
+        }
+        if (window.innerWidth >= 1024) return null; // Desktop sidebar is static
+        return {
+          type: 'main',
+          el: document.getElementById('trade-sidebar'),
+          backdrop: document.getElementById('sidebar-backdrop'),
+          isOpen: () => isMobileSidebarOpen,
+          setOpen: (open, duration) => setMobileSidebarState(open, duration)
+        };
+      }
+
+      canStartSwipe(touch, ctx) {
+        if (ctx.isOpen()) return true;
+        const target = touch.target;
+        // Inside chart container: only allow edge swipe from left 24px
+        const chartEl = document.getElementById('lwc-container');
+        if (chartEl && chartEl.contains(target)) {
+          return touch.clientX <= 24;
+        }
+        // Inside horizontal scroller: only allow right-swipe if scrollLeft <= 1
+        const hScroll = target.closest('[data-h-scroll="true"]');
+        if (hScroll && hScroll.scrollLeft > 1) return false;
+        return true;
+      }
+
+      bind() {
+        document.addEventListener('touchstart', (e) => {
+          if (e.touches.length !== 1) return;
+          const ctx = this.getActiveContext();
+          if (!ctx) return;
+          const touch = e.touches[0];
+          if (!this.canStartSwipe(touch, ctx)) return;
+
+          this.ctx = ctx;
+          this.tracking = true;
+          this.locked = null;
+          this.wasOpen = ctx.isOpen();
+          this.startX = this.lastX = this.prevX = touch.clientX;
+          this.startY = touch.clientY;
+          this.lastTime = this.prevTime = performance.now();
+        }, { passive: true });
+
+        document.addEventListener('touchmove', (e) => {
+          if (!this.tracking || !this.ctx || e.touches.length !== 1) return;
+          const touch = e.touches[0];
+          const dx = touch.clientX - this.startX;
+          const dy = touch.clientY - this.startY;
+
+          if (!this.locked) {
+            if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+              if (!this.wasOpen && dx < 0) { this.tracking = false; return; }
+              if (this.wasOpen && dx > 0) { this.tracking = false; return; }
+              this.locked = 'h';
+              this.ctx.el.style.transition = 'none';
+              this.ctx.backdrop.style.transition = 'none';
+              this.ctx.backdrop.classList.remove('hidden');
+            } else if (Math.abs(dy) > 10) {
+              this.locked = 'v';
+              this.tracking = false;
+              return;
+            } else {
+              return;
+            }
+          }
+
+          if (this.locked === 'h') {
+            if (e.cancelable) e.preventDefault();
+            const now = performance.now();
+            this.prevX = this.lastX;
+            this.prevTime = this.lastTime;
+            this.lastX = touch.clientX;
+            this.lastTime = now;
+
+            let tx = this.wasOpen ? Math.min(0, Math.max(-DRAWER_WIDTH, dx)) : Math.min(0, Math.max(-DRAWER_WIDTH, -DRAWER_WIDTH + dx));
+            const progress = (tx + DRAWER_WIDTH) / DRAWER_WIDTH;
+            this.ctx.el.style.transform = `translate3d(${tx}px, 0, 0)`;
+            this.ctx.backdrop.style.opacity = (progress * 0.65).toFixed(3);
+          }
+        }, { passive: false });
+
+        const finish = () => {
+          if (!this.tracking || !this.ctx) return;
+          const wasLockedH = this.locked === 'h';
+          this.tracking = false;
+          this.locked = null;
+          if (!wasLockedH) return;
+
+          const dx = this.lastX - this.startX;
+          const dt = Math.max(1, this.lastTime - this.prevTime);
+          const velocity = (this.lastX - this.prevX) / dt; // px/ms
+          const tx = this.wasOpen ? Math.min(0, Math.max(-DRAWER_WIDTH, dx)) : Math.min(0, Math.max(-DRAWER_WIDTH, -DRAWER_WIDTH + dx));
+          const progress = (tx + DRAWER_WIDTH) / DRAWER_WIDTH;
+          const duration = Math.round(Math.min(320, Math.max(160, 320 - Math.abs(velocity) * 100)));
+
+          let shouldOpen = this.wasOpen;
+          if (!this.wasOpen) {
+            shouldOpen = (velocity > 0.35 && dx > 25) || progress > 0.35;
+          } else {
+            shouldOpen = !((velocity < -0.35 && dx < -25) || progress < 0.65);
+          }
+          this.ctx.setOpen(shouldOpen, duration);
+        };
+
+        document.addEventListener('touchend', finish, { passive: true });
+        document.addEventListener('touchcancel', finish, { passive: true });
+      }
+    }
+
+    // =========================================================================
+    // STEP-BY-STEP BACK NAVIGATION
+    // =========================================================================
+    function pushHistoryState(tag) {
+      try { window.history.pushState({ appTag: tag, ts: Date.now() }, ''); } catch (e) {}
+    }
+
+    function initBackNavigation() {
+      try {
+        window.history.replaceState({ appTag: 'root' }, '');
+        window.history.pushState({ appTag: 'guard' }, '');
+      } catch (e) {}
+
+      window.addEventListener('popstate', () => {
+        if (isLightboxOpen) { closeLightbox(); pushHistoryState('guard'); return; }
+        if (isSettingsModalOpen) { closeSettingsModal(); pushHistoryState('guard'); return; }
+        if (isNewTradeModalOpen) { closeNewTradeModal(); pushHistoryState('guard'); return; }
+        if (isAIDrawerOpen) { closeAIDrawer(); pushHistoryState('guard'); return; }
+        if (isSimilarityOpen) { closeSimilarityOverlay(); pushHistoryState('guard'); return; }
+        if (isChartFullscreen) { setChartFullscreen(false, false); pushHistoryState('guard'); return; }
+        if (isMobileSidebarOpen) { closeSidebar(); pushHistoryState('guard'); return; }
+
+        if (activeView === 'ai') {
+          const now = Date.now();
+          if (now - aiBackPressTime < 2000) {
+            aiBackPressTime = 0;
+            exitAIChatToMain();
+            pushHistoryState('guard');
+          } else {
+            aiBackPressTime = now;
+            showToast('Барои баромадан бори дигар пахш кунед');
+            pushHistoryState('ai-guard');
+          }
+          return;
+        }
+
+        if (viewHistoryStack.length > 1) {
+          viewHistoryStack.pop();
+          switchView(viewHistoryStack[viewHistoryStack.length - 1], false);
+          pushHistoryState('guard');
+          return;
+        }
+
+        if (activeView !== 'journal') {
+          switchView('journal', false);
+          pushHistoryState('guard');
+        }
+      });
+    }
+
+    function updateNavIndicator(view) {
+      const btn = document.getElementById(`nav-${view}`);
+      const ind = document.getElementById('nav-indicator');
+      if (!btn || !ind) return;
+      ind.style.width = `${btn.offsetWidth}px`;
+      ind.style.transform = `translateX(${btn.offsetLeft}px)`;
+    }
+
+    function switchView(view, recordHistory = true) {
+      if (view !== 'ai' && activeView !== 'ai') previousMainView = view;
+      else if (view === 'ai' && activeView !== 'ai') previousMainView = activeView;
+
+      activeView = view;
+      if (recordHistory && view !== 'ai') {
+        if (viewHistoryStack[viewHistoryStack.length - 1] !== view) {
+          viewHistoryStack.push(view);
+          pushHistoryState(`view-${view}`);
+        }
+      } else if (recordHistory && view === 'ai') {
+        pushHistoryState('view-ai');
+      }
+
+      ['journal', 'dashboard', 'calendar', 'ai'].forEach(v => {
+        const el = document.getElementById(`view-${v}`);
+        const navBtn = document.getElementById(`nav-${v}`);
+        if (el) {
+          if (v === view) {
+            el.classList.remove('hidden');
+            if (v === 'ai') el.classList.add('flex');
+          } else {
+            el.classList.add('hidden');
+            if (v === 'ai') el.classList.remove('flex');
+          }
+        }
+        if (navBtn) {
+          navBtn.classList.toggle('text-emerald', v === view);
+          navBtn.classList.toggle('text-[#6B7280]', v !== view);
+        }
+      });
+
+      const isAI = view === 'ai';
+      document.getElementById('main-header').classList.toggle('hidden', isAI);
+      document.getElementById('bottom-nav').classList.toggle('hidden', isAI);
+      document.getElementById('trade-sidebar').classList.toggle('hidden', isAI);
+
+      if (!isAI) requestAnimationFrame(() => updateNavIndicator(view));
+
+      if (view === 'journal') {
+        setTimeout(() => { if (lwChart) lwChart.timeScale().fitContent(); }, 40);
+      } else if (view === 'dashboard') {
+        renderDashboard();
+      } else if (view === 'calendar') {
+        renderCalendar();
+      } else if (view === 'ai') {
+        document.getElementById('ai-qp-pair').textContent = `Ҳисоботи ${activePair}`;
+        renderAISessionsList();
+        renderAIMessages();
+      }
+      lucide.createIcons();
+    }
+
+    function exitAIChatToMain() {
+      closeAIDrawer();
+      switchView(previousMainView || 'journal', false);
+    }
+
+    // =========================================================================
+    // PAIR SWITCHING
+    // =========================================================================
+    function setActivePair(pair) {
+      activePair = pair;
+      const gSel = document.getElementById('global-pair-select');
+      if (gSel && gSel.value !== pair) gSel.value = pair;
+
+      document.getElementById('dash-pair-label').textContent = pair;
+      document.getElementById('eq-pair-label').textContent = pair;
+      document.getElementById('cal-pair-label').textContent = pair;
+
+      closeSimilarityOverlay();
+      const pairTrades = getPairTrades(pair);
+      selectedTradeId = pairTrades.length ? pairTrades[0].id : null;
+      renderTradesList();
+
+      const emptyState = document.getElementById('journal-empty-state');
+      const activeWork = document.getElementById('journal-active-workspace');
+
+      if (selectedTradeId) {
+        emptyState.classList.add('hidden'); emptyState.classList.remove('flex');
+        activeWork.classList.remove('hidden'); activeWork.classList.add('flex');
+        selectTrade(selectedTradeId);
+      } else {
+        emptyState.classList.remove('hidden'); emptyState.classList.add('flex');
+        activeWork.classList.add('hidden'); activeWork.classList.remove('flex');
+      }
+
+      if (activeView === 'dashboard') renderDashboard();
+      if (activeView === 'calendar') renderCalendar();
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // OHLC GENERATOR & CHART SIMILARITY
+    // =========================================================================
+    function generateCandlesForTrade(trade, tf) {
+      const cfg = getPairCfg(trade.pair || activePair);
+      const dec = cfg.decimals;
+      const vol = cfg.volatility;
+      const total = 64;
+      const tfScaleMap = { M1: 0.42, M5: 0.65, M15: 1.0, H1: 1.55, H4: 2.2 };
+      const stepSecMap = { M1: 60, M5: 300, M15: 900, H1: 3600, H4: 14400 };
+      const tfScale = tfScaleMap[tf] || 1.0;
+      const stepSec = stepSecMap[tf] || 900;
+      const candles = [];
+
+      let seed = 0;
+      for (let i = 0; i < trade.id.length; i++) seed += trade.id.charCodeAt(i) * (i + 7);
+      seed += tf.charCodeAt(0) * 13 + (tf.charCodeAt(1) || 0) * 7;
+      const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+      const isBuy = trade.side === 'BUY';
+      const entryIdx = trade.entryIdx || 24;
+      const exitIdx = trade.exitIdx || 48;
+      let price = isBuy ? trade.entry + vol * 1.6 : trade.entry - vol * 1.6;
+      const entryUnix = Math.floor(new Date(`${trade.dateISO}T${trade.time}:00Z`).getTime() / 1000);
+
+      for (let i = 0; i < total; i++) {
+        let open = price, close;
+        if (i < entryIdx - 3) {
+          const prog = i / (entryIdx - 3);
+          const startTarget = isBuy ? trade.entry + vol * 1.25 : trade.entry - vol * 1.25;
+          close = startTarget + (trade.entry - startTarget) * prog + (rand() - 0.5) * vol * tfScale;
+        } else if (i >= entryIdx - 3 && i < entryIdx) {
+          const sweepTarget = isBuy ? trade.entry - vol * 0.65 : trade.entry + vol * 0.65;
+          close = open + (sweepTarget - open) * 0.65 + (rand() - 0.5) * vol * 0.5;
+        } else if (i === entryIdx) {
+          open = trade.entry + (isBuy ? -vol * 0.18 : vol * 0.18);
+          close = trade.entry + (isBuy ? vol * 0.7 : -vol * 0.7);
+        } else if (i > entryIdx && i < exitIdx) {
+          const prog = (i - entryIdx) / (exitIdx - entryIdx);
+          close = trade.entry + (trade.exit - trade.entry) * prog + Math.sin(prog * Math.PI * 2.5) * vol * 0.65 + (rand() - 0.5) * vol * 0.9 * tfScale;
+        } else if (i === exitIdx) {
+          close = trade.exit;
+        } else {
+          close = open + (rand() - 0.49) * vol * tfScale;
+        }
+
+        const high = Math.max(open, close) + Math.abs(rand() * vol * 0.75 * tfScale) + vol * 0.12;
+        const low = Math.min(open, close) - Math.abs(rand() * vol * 0.75 * tfScale) - vol * 0.12;
+
+        candles.push({
+          time: entryUnix + (i - entryIdx) * stepSec,
+          open: Number(open.toFixed(dec)),
+          high: Number(high.toFixed(dec)),
+          low: Number(low.toFixed(dec)),
+          close: Number(close.toFixed(dec))
+        });
+        price = close;
+      }
+      return candles;
+    }
+
+    function computeChartSimilarity(baseTrade, candTrade) {
+      const baseC = generateCandlesForTrade(baseTrade, currentTimeframe);
+      const candC = generateCandlesForTrade(candTrade, currentTimeframe);
+      const norm = (arr) => {
+        const cl = arr.map(c => c.close);
+        const min = Math.min(...cl), span = Math.max(1e-9, Math.max(...cl) - min);
+        return cl.map(v => (v - min) / span);
+      };
+      const a = norm(baseC), b = norm(candC), n = Math.min(a.length, b.length);
+      let diffSum = 0;
+      for (let i = 0; i < n; i++) diffSum += Math.abs(a[i] - b[i]);
+      const shapeScore = Math.max(0, 1 - (diffSum / n) * 1.45);
+      const bonus = (baseTrade.side === candTrade.side ? 0.12 : 0) + Math.min(0.10, (baseTrade.tags || []).filter(t => (candTrade.tags || []).includes(t)).length * 0.05);
+      return { pct: Math.min(97, Math.max(54, Math.round((shapeScore * 0.78 + bonus) * 100))), candles: candC };
+    }
+
+    function buildMiniSparklineSVG(candles, isWin) {
+      const closes = candles.filter((_, idx) => idx % 2 === 0).map(c => c.close);
+      const min = Math.min(...closes), span = Math.max(1e-9, Math.max(...closes) - min);
+      const w = 60, h = 20;
+      const pts = closes.map((v, i) => `${((i / (closes.length - 1)) * w).toFixed(1)},${(h - 3 - ((v - min) / span) * (h - 6)).toFixed(1)}`).join(' ');
+      return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="shrink-0"><polyline fill="none" stroke="${isWin ? '#3ECF8E' : '#E05A5A'}" stroke-width="1.4" points="${pts}" /></svg>`;
+    }
+
+    function toggleSimilarityOverlay() {
+      if (isSimilarityOpen) { closeSimilarityOverlay(); return; }
+      const currentTrade = trades.find(t => t.id === selectedTradeId);
+      if (!currentTrade) return;
+
+      const others = getPairTrades(activePair).filter(t => t.id !== currentTrade.id);
+      const listEl = document.getElementById('similarity-list');
+
+      if (!others.length) {
+        listEl.innerHTML = `<div class="p-4 text-center text-[11px] text-txtMuted">Барои ${activePair} таърихи дигар нест</div>`;
+      } else {
+        const scored = others.map(t => ({ trade: t, ...computeChartSimilarity(currentTrade, t) }))
+          .sort((a, b) => b.pct - a.pct).slice(0, 3);
+        listEl.innerHTML = scored.map(({ trade, pct, candles }) => {
+          const win = trade.pnl >= 0;
+          const pnlStr = (win ? '+$' : '-$') + Math.abs(trade.pnl).toFixed(0);
+          const shortNote = trade.note ? (trade.note.length > 44 ? trade.note.slice(0, 44) + '…' : trade.note) : '—';
+          return `
+            <div onclick="jumpFromSimilarity('${trade.id}')" class="p-3 hover:bg-elevated/65 cursor-pointer transition-colors flex flex-col gap-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="font-mono text-xs font-semibold text-emerald">${pct}%</span>
+                  <span class="font-mono text-[10px] font-semibold ${trade.side === 'BUY' ? 'text-emerald' : 'text-crimson'}">${trade.side}</span>
+                  <span class="font-mono text-[10px] text-txtMuted">${trade.dateLabel}</span>
+                </div>
+                <span class="font-mono text-xs font-semibold tabular-nums ${win ? 'text-emerald' : 'text-crimson'}">${pnlStr}</span>
+              </div>
+              <div class="flex items-center justify-between gap-2.5">
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <span class="text-[11px] text-txtSecondary truncate">${escapeHtml(trade.psychology || '—')}</span>
+                  <p class="text-[11px] text-txtPrimary/90 truncate">${escapeHtml(shortNote)}</p>
+                </div>
+                ${buildMiniSparklineSVG(candles, win)}
+              </div>
+            </div>`;
+        }).join('');
+      }
+
+      isSimilarityOpen = true;
+      document.getElementById('similarity-overlay').classList.remove('hidden');
+      document.getElementById('similarity-btn').classList.add('text-emerald');
+      document.getElementById('similarity-btn').classList.remove('text-txtSecondary');
+      pushHistoryState('similarity');
+      lucide.createIcons();
+    }
+
+    function closeSimilarityOverlay() {
+      isSimilarityOpen = false;
+      const box = document.getElementById('similarity-overlay');
+      const btn = document.getElementById('similarity-btn');
+      if (box) box.classList.add('hidden');
+      if (btn) { btn.classList.remove('text-emerald'); btn.classList.add('text-txtSecondary'); }
+    }
+
+    function jumpFromSimilarity(id) {
+      closeSimilarityOverlay();
+      selectTrade(id);
+    }
+
+    // =========================================================================
+    // LIGHTWEIGHT CHARTS — DISCRETE TAP-ONLY REVEAL (ZERO ACCIDENTAL POPUPS)
+    // =========================================================================
+    function initLightweightChart() {
+      const container = document.getElementById('lwc-container');
+      if (!container || typeof LightweightCharts === 'undefined') return;
+
+      lwChart = LightweightCharts.createChart(container, {
+        layout: { background: { type: 'solid', color: '#14171D' }, textColor: '#7E8594', fontFamily: '"JetBrains Mono", monospace', fontSize: 10 },
+        grid: { vertLines: { color: '#1A1E26' }, horzLines: { color: '#1A1E26' } },
+        crosshair: {
+          mode: LightweightCharts.CrosshairMode.Hidden, // Prevents reactive hover/scroll spam
+        },
+        rightPriceScale: { borderColor: '#22262F', scaleMargins: { top: 0.14, bottom: 0.14 } },
+        timeScale: { borderColor: '#22262F', timeVisible: true, secondsVisible: false },
+        handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
+        handleScale: { axisPressedMouseMove: true, mouseWheel: true, pinch: true },
+      });
+
+      candleSeries = lwChart.addCandlestickSeries({
+        upColor: '#3ECF8E', downColor: '#E05A5A',
+        borderUpColor: '#3ECF8E', borderDownColor: '#E05A5A',
+        wickUpColor: '#3ECF8E', wickDownColor: '#E05A5A',
+      });
+
+      // Strict Discrete Tap Detector (< 6px movement, < 300ms duration)
+      let pDown = null;
+      container.addEventListener('pointerdown', (e) => {
+        pDown = { x: e.clientX, y: e.clientY, t: performance.now() };
+      }, { passive: true });
+
+      container.addEventListener('pointerup', (e) => {
+        if (!pDown) return;
+        const dist = Math.hypot(e.clientX - pDown.x, e.clientY - pDown.y);
+        const dur = performance.now() - pDown.t;
+        pDown = null;
+        if (dist < 6 && dur < 300) {
+          handleDiscreteChartTap(e);
+        }
+      }, { passive: true });
+
+      const ro = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const { width, height } = entry.contentRect;
+          if (width > 0 && height > 0) lwChart.applyOptions({ width, height });
+        }
+      });
+      ro.observe(container);
+    }
+
+    function handleDiscreteChartTap(e) {
+      const trade = trades.find(t => t.id === selectedTradeId);
+      if (!trade || !lwChart || !currentCandles.length) return;
+      const rect = document.getElementById('lwc-container').getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const tappedTime = lwChart.timeScale().coordinateToTime(x);
+
+      let bar = null;
+      let barIdx = -1;
+      if (tappedTime !== null && tappedTime !== undefined) {
+        const visible = currentCandles.slice(0, replayVisibleCount);
+        barIdx = visible.findIndex(c => c.time === tappedTime);
+        if (barIdx >= 0) bar = visible[barIdx];
+      }
+
+      // Check if user tapped near BUY/SELL entry or exit marker (within 4 candles)
+      const nearMarker = barIdx >= 0 && (Math.abs(barIdx - (trade.entryIdx || 24)) <= 4 || Math.abs(barIdx - (trade.exitIdx || 48)) <= 4);
+      if (nearMarker) {
+        showChartLevels = true;
+        renderLightweightChartData();
+      }
+      showChartTapPill(trade, bar, nearMarker);
+    }
+
+    function showChartTapPill(trade, bar, includeLevels) {
+      const dec = getPairCfg(trade.pair || activePair).decimals;
+      const pill = document.getElementById('chart-tap-pill');
+      const titleEl = document.getElementById('ctp-title');
+      const bodyEl = document.getElementById('ctp-body');
+
+      if (bar) {
+        const dt = new Date(bar.time * 1000);
+        const hh = String(dt.getUTCHours()).padStart(2, '0');
+        const mm = String(dt.getUTCMinutes()).padStart(2, '0');
+        titleEl.textContent = includeLevels ? `${trade.side} ${hh}:${mm}` : `Шамъ ${hh}:${mm}`;
+        let html = `
+          <span>O <b class="text-txtPrimary">${bar.open.toFixed(dec)}</b></span>
+          <span>H <b class="text-txtPrimary">${bar.high.toFixed(dec)}</b></span>
+          <span>L <b class="text-txtPrimary">${bar.low.toFixed(dec)}</b></span>
+          <span>C <b class="${bar.close >= bar.open ? 'text-emerald' : 'text-crimson'}">${bar.close.toFixed(dec)}</b></span>`;
+        if (includeLevels || showChartLevels) {
+          html += `
+            <span>EN <b class="text-txtPrimary">${trade.entry.toFixed(dec)}</b></span>
+            <span>EX <b class="${trade.pnl >= 0 ? 'text-emerald' : 'text-crimson'}">${trade.exit.toFixed(dec)}</b></span>
+            <span>SL <b class="text-crimson">${trade.sl.toFixed(dec)}</b></span>
+            <span>TP <b class="text-emerald">${trade.tp.toFixed(dec)}</b></span>`;
+        }
+        bodyEl.innerHTML = html;
+      } else {
+        titleEl.textContent = 'Сатҳҳои савдо';
+        bodyEl.innerHTML = `
+          <span>EN <b class="text-txtPrimary">${trade.entry.toFixed(dec)}</b></span>
+          <span>EX <b class="${trade.pnl >= 0 ? 'text-emerald' : 'text-crimson'}">${trade.exit.toFixed(dec)}</b></span>
+          <span>SL <b class="text-crimson">${trade.sl.toFixed(dec)}</b></span>
+          <span>TP <b class="text-emerald">${trade.tp.toFixed(dec)}</b></span>`;
+      }
+      pill.classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function dismissChartTapPill() {
+      showChartLevels = false;
+      const pill = document.getElementById('chart-tap-pill');
+      if (pill) pill.classList.add('hidden');
+      renderLightweightChartData();
+    }
+
+    function toggleLevelFromMetricCard() {
+      const trade = trades.find(t => t.id === selectedTradeId);
+      if (!trade) return;
+      if (showChartLevels) {
+        dismissChartTapPill();
+      } else {
+        showChartLevels = true;
+        renderLightweightChartData();
+        showChartTapPill(trade, null, true);
+      }
+    }
+
+    function toggleChartFullscreen() { setChartFullscreen(!isChartFullscreen, true); }
+
+    function setChartFullscreen(enable, pushState = true) {
+      isChartFullscreen = enable;
+      const section = document.getElementById('chart-section');
+      const icon = document.getElementById('chart-expand-icon');
+      const btn = document.getElementById('chart-expand-btn');
+      if (enable) {
+        section.classList.add('chart-fullscreen-section');
+        icon.setAttribute('data-lucide', 'minimize-2');
+        btn.setAttribute('title', 'Хурд кардан');
+        if (pushState) pushHistoryState('chart-fs');
+      } else {
+        section.classList.remove('chart-fullscreen-section');
+        icon.setAttribute('data-lucide', 'maximize-2');
+        btn.setAttribute('title', 'Калон кардан');
+      }
+      lucide.createIcons();
+      setTimeout(() => { if (lwChart) lwChart.timeScale().fitContent(); }, 40);
+    }
+
+    function renderLightweightChartData() {
+      if (!candleSeries || !lwChart) return;
+      const trade = trades.find(t => t.id === selectedTradeId);
+      if (!trade || !currentCandles.length) return;
+
+      const cfg = getPairCfg(trade.pair || activePair);
+      candleSeries.applyOptions({ priceFormat: { type: 'price', precision: cfg.decimals, minMove: 1 / Math.pow(10, cfg.decimals) } });
+
+      const visible = currentCandles.slice(0, replayVisibleCount);
+      candleSeries.setData(visible);
+
+      activePriceLines.forEach(line => { try { candleSeries.removePriceLine(line); } catch (e) {} });
+      activePriceLines = [];
+
+      if (showChartLevels) {
+        activePriceLines.push(candleSeries.createPriceLine({ price: trade.sl, color: '#E05A5A', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'SL' }));
+        activePriceLines.push(candleSeries.createPriceLine({ price: trade.tp, color: '#3ECF8E', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'TP' }));
+        if (replayVisibleCount > trade.entryIdx) {
+          activePriceLines.push(candleSeries.createPriceLine({ price: trade.entry, color: '#ECEEF2', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dotted, axisLabelVisible: true, title: 'ENTRY' }));
+        }
+        if (replayVisibleCount > trade.exitIdx) {
+          activePriceLines.push(candleSeries.createPriceLine({ price: trade.exit, color: trade.pnl >= 0 ? '#3ECF8E' : '#E05A5A', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dotted, axisLabelVisible: true, title: 'EXIT' }));
+        }
+      }
+
+      const markers = [];
+      if (replayVisibleCount > trade.entryIdx && visible[trade.entryIdx]) {
+        const isBuy = trade.side === 'BUY';
+        markers.push({ time: visible[trade.entryIdx].time, position: isBuy ? 'belowBar' : 'aboveBar', color: isBuy ? '#3ECF8E' : '#E05A5A', shape: isBuy ? 'arrowUp' : 'arrowDown', text: trade.side });
+      }
+      if (replayVisibleCount > trade.exitIdx && visible[trade.exitIdx]) {
+        markers.push({ time: visible[trade.exitIdx].time, position: trade.side === 'BUY' ? 'aboveBar' : 'belowBar', color: trade.pnl >= 0 ? '#3ECF8E' : '#E05A5A', shape: 'circle', text: 'EXIT' });
+      }
+      candleSeries.setMarkers(markers);
+    }
+
+    // =========================================================================
+    // EXPANDABLE REPLAY CONTROLS
+    // =========================================================================
+    function navigateAdjacentTrade(delta) {
+      const list = getPairTrades(activePair);
+      if (list.length <= 1) return;
+      const idx = list.findIndex(t => t.id === selectedTradeId);
+      selectTrade(list[(idx + delta + list.length) % list.length].id);
+    }
+
+    function updateReplayPnL() {
+      const trade = trades.find(t => t.id === selectedTradeId);
+      const valEl = document.getElementById('replay-pnl-val');
+      if (!trade || !valEl) return;
+      const lastIdx = replayVisibleCount - 1;
+      if (lastIdx < trade.entryIdx) {
+        valEl.textContent = '$0.00'; valEl.className = 'font-mono text-[11px] font-semibold tabular-nums text-txtSecondary mr-0.5';
+      } else if (lastIdx >= trade.exitIdx) {
+        const win = trade.pnl >= 0;
+        valEl.textContent = (win ? '+$' : '-$') + Math.abs(trade.pnl).toFixed(2);
+        valEl.className = `font-mono text-[11px] font-semibold tabular-nums mr-0.5 ${win ? 'text-emerald' : 'text-crimson'}`;
+      } else {
+        const cfg = getPairCfg(trade.pair || activePair);
+        const diff = trade.side === 'BUY' ? (currentCandles[lastIdx].close - trade.entry) : (trade.entry - currentCandles[lastIdx].close);
+        const simPnl = diff * trade.lots * cfg.contractSize;
+        valEl.textContent = (simPnl >= 0 ? '+$' : '-$') + Math.abs(simPnl).toFixed(2);
+        valEl.className = `font-mono text-[11px] font-semibold tabular-nums mr-0.5 ${simPnl >= 0 ? 'text-emerald' : 'text-crimson'}`;
+      }
+    }
+
+    function toggleReplay() {
+      const trade = trades.find(t => t.id === selectedTradeId);
+      if (!trade) return;
+      if (!isReplayActive) {
+        isReplayActive = true;
+        const exp = document.getElementById('replay-expanded-controls');
+        exp.classList.remove('hidden'); exp.classList.add('flex');
+      }
+      if (isReplaying) { stopReplayInterval(); return; }
+      if (replayVisibleCount >= currentCandles.length) replayVisibleCount = Math.max(8, trade.entryIdx - 8);
+      isReplaying = true;
+      document.getElementById('replay-play-icon').setAttribute('data-lucide', 'pause');
+      lucide.createIcons();
+      replayTimer = setInterval(() => {
+        if (replayVisibleCount < currentCandles.length) {
+          replayVisibleCount++;
+          renderLightweightChartData();
+          updateReplayPnL();
+        } else stopReplayInterval();
+      }, replaySpeed === 2 ? 120 : 250);
+    }
+
+    function stopReplayInterval() {
+      clearInterval(replayTimer);
+      isReplaying = false;
+      document.getElementById('replay-play-icon').setAttribute('data-lucide', 'play');
+      lucide.createIcons();
+    }
+
+    function stepReplayForward() {
+      const trade = trades.find(t => t.id === selectedTradeId);
+      if (!trade) return;
+      if (isReplaying) stopReplayInterval();
+      replayVisibleCount = replayVisibleCount >= currentCandles.length ? Math.max(8, trade.entryIdx - 8) : replayVisibleCount + 1;
+      renderLightweightChartData();
+      updateReplayPnL();
+    }
+
+    function toggleReplaySpeed() {
+      replaySpeed = replaySpeed === 1 ? 2 : 1;
+      document.getElementById('replay-speed-btn').textContent = `${replaySpeed}x`;
+      if (isReplaying) { stopReplayInterval(); toggleReplay(); }
+    }
+
+    function closeAndResetReplay() {
+      if (isReplaying) stopReplayInterval();
+      isReplayActive = false;
+      const exp = document.getElementById('replay-expanded-controls');
+      if (exp) { exp.classList.add('hidden'); exp.classList.remove('flex'); }
+      replayVisibleCount = currentCandles.length;
+      renderLightweightChartData();
+      if (lwChart) lwChart.timeScale().fitContent();
+    }
+
+    function setTimeframe(tf) {
+      currentTimeframe = tf;
+      const trade = trades.find(t => t.id === selectedTradeId);
+      if (!trade) return;
+      closeAndResetReplay();
+      currentCandles = generateCandlesForTrade(trade, tf);
+      replayVisibleCount = currentCandles.length;
+      renderLightweightChartData();
+      if (lwChart) lwChart.timeScale().fitContent();
+    }
+
+    // =========================================================================
+    // TRADES DRAWER: PHYSICS STATE + SEARCH/FILTER + DATE-GROUPED LIST
+    // =========================================================================
+    function syncSidebarToggleIcon() {
+      const btn = document.getElementById('sidebar-toggle-btn');
+      if (!btn) return;
+      const isOpen = window.innerWidth >= 1024 ? isDesktopSidebarOpen : isMobileSidebarOpen;
+      btn.classList.toggle('sidebar-icon-open', isOpen);
+    }
+
+    function setMobileSidebarState(open, duration = 240) {
+      const sb = document.getElementById('trade-sidebar');
+      const bd = document.getElementById('sidebar-backdrop');
+      isMobileSidebarOpen = open;
+      sb.style.transition = `transform ${duration}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+      bd.style.transition = `opacity ${duration}ms ease`;
+      if (open) {
+        bd.classList.remove('hidden');
+        requestAnimationFrame(() => {
+          sb.style.transform = 'translate3d(0px, 0, 0)';
+          bd.style.opacity = '0.65';
+        });
+        pushHistoryState('sidebar');
+      } else {
+        sb.style.transform = `translate3d(-${DRAWER_WIDTH}px, 0, 0)`;
+        bd.style.opacity = '0';
+        setTimeout(() => { if (!isMobileSidebarOpen) bd.classList.add('hidden'); }, duration);
+      }
+      syncSidebarToggleIcon();
+    }
+
+    function toggleSidebar() {
+      const sb = document.getElementById('trade-sidebar');
+      if (window.innerWidth >= 1024) {
+        isDesktopSidebarOpen = !isDesktopSidebarOpen;
+        sb.style.transition = 'width 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease';
+        sb.style.transform = 'none';
+        sb.style.width = isDesktopSidebarOpen ? '280px' : '0px';
+        sb.style.opacity = isDesktopSidebarOpen ? '1' : '0';
+        sb.style.borderRightWidth = isDesktopSidebarOpen ? '1px' : '0px';
+        syncSidebarToggleIcon();
+      } else {
+        setMobileSidebarState(!isMobileSidebarOpen, 240);
+      }
+    }
+
+    function closeSidebar() {
+      if (window.innerWidth < 1024) setMobileSidebarState(false, 220);
+    }
+
+    function syncResponsiveSidebarLayout() {
+      const sb = document.getElementById('trade-sidebar');
+      const bd = document.getElementById('sidebar-backdrop');
+      if (window.innerWidth >= 1024) {
+        sb.style.transition = 'none';
+        sb.style.transform = 'none';
+        sb.style.width = isDesktopSidebarOpen ? '280px' : '0px';
+        sb.style.opacity = isDesktopSidebarOpen ? '1' : '0';
+        sb.style.borderRightWidth = isDesktopSidebarOpen ? '1px' : '0px';
+        bd.classList.add('hidden');
+      } else {
+        sb.style.width = '280px';
+        sb.style.opacity = '1';
+        sb.style.borderRightWidth = '1px';
+        sb.style.transform = isMobileSidebarOpen ? 'translate3d(0px, 0, 0)' : `translate3d(-${DRAWER_WIDTH}px, 0, 0)`;
+      }
+      syncSidebarToggleIcon();
+    }
+
+    function toggleFilterPanel() { document.getElementById('sidebar-filter-panel').classList.toggle('hidden'); }
+
+    function handleSearchInput(val) {
+      searchQuery = val.trim().toLowerCase();
+      document.getElementById('search-clear-btn').classList.toggle('hidden', !searchQuery);
+      renderTradesList();
+    }
+
+    function clearSearch() {
+      searchQuery = '';
+      document.getElementById('sidebar-search-input').value = '';
+      document.getElementById('search-clear-btn').classList.add('hidden');
+      renderTradesList();
+    }
+
+    function setAdvFilter(key, value) {
+      advFilter[key] = value;
+      if (key === 'result') {
+        ['all', 'win', 'loss'].forEach(k => {
+          document.getElementById(`af-res-${k}`).className = k === value
+            ? 'px-2 py-0.5 rounded-md border border-emerald text-emerald bg-emerald/10 cursor-pointer'
+            : 'px-2 py-0.5 rounded-md border border-hairline text-txtSecondary hover:text-txtPrimary cursor-pointer';
+        });
+      }
+      if (key === 'side') {
+        ['all', 'BUY', 'SELL'].forEach(k => {
+          const fc = k === 'all' ? 'font-sans' : '';
+          document.getElementById(`af-side-${k}`).className = k === value
+            ? `px-2 py-0.5 rounded-md border border-emerald text-emerald bg-emerald/10 ${fc} cursor-pointer`
+            : `px-2 py-0.5 rounded-md border border-hairline text-txtSecondary hover:text-txtPrimary ${fc} cursor-pointer`;
+        });
+      }
+      const active = advFilter.result !== 'all' || advFilter.side !== 'all' || advFilter.scope !== 'all';
+      document.getElementById('filter-active-dot').classList.toggle('hidden', !active);
+      renderTradesList();
+    }
+
+    function resetAllFilters() {
+      advFilter = { result: 'all', side: 'all', scope: 'all' };
+      document.getElementById('af-scope').value = 'all';
+      setAdvFilter('result', 'all');
+      setAdvFilter('side', 'all');
+      clearSearch();
+    }
+
+    function renderTradesList() {
+      const container = document.getElementById('trades-list');
+      const pairTrades = getPairTrades(activePair);
+      const dec = getPairCfg(activePair).decimals;
+
+      const filtered = pairTrades.filter(t => {
+        if (advFilter.result === 'win' && t.pnl < 0) return false;
+        if (advFilter.result === 'loss' && t.pnl >= 0) return false;
+        if (advFilter.side !== 'all' && t.side !== advFilter.side) return false;
+        if (searchQuery) {
+          const q = searchQuery;
+          const noteStr = (t.note || '').toLowerCase();
+          const psychStr = (t.psychology || '').toLowerCase();
+          const tagsStr = (t.tags || []).join(' ').toLowerCase();
+          if (advFilter.scope === 'note') return noteStr.includes(q);
+          if (advFilter.scope === 'psych') return psychStr.includes(q);
+          if (advFilter.scope === 'tag') return tagsStr.includes(q);
+          return noteStr.includes(q) || psychStr.includes(q) || tagsStr.includes(q) || t.side.toLowerCase().includes(q) || String(t.pnl).includes(q);
+        }
+        return true;
+      });
+
+      if (!filtered.length) {
+        const hasFilters = searchQuery || advFilter.result !== 'all' || advFilter.side !== 'all' || advFilter.scope !== 'all';
+        container.innerHTML = `
+          <div class="p-6 flex flex-col items-center justify-center text-center gap-2.5">
+            <i data-lucide="${hasFilters ? 'search-x' : 'inbox'}" class="w-6 h-6 text-txtMuted stroke-[1.5]"></i>
+            <p class="text-xs text-txtSecondary">${hasFilters ? 'Сабт ёфт нашуд' : `Барои ${activePair} сабт нест`}</p>
+            <button onclick="${hasFilters ? 'resetAllFilters()' : 'openNewTradeModal()'}" class="px-3 py-1.5 rounded-lg border border-hairline hover:border-emerald text-[11px] text-emerald transition-colors cursor-pointer">
+              ${hasFilters ? 'Тоза кардан' : '+ Сабти аввал'}
+            </button>
+          </div>`;
+        lucide.createIcons();
+        return;
+      }
+
+      const dateGroups = new Map();
+      filtered.forEach(t => {
+        if (!dateGroups.has(t.dateISO)) dateGroups.set(t.dateISO, { label: `${t.dateLabel.toUpperCase()} 2026`, isToday: t.dateISO === TODAY_ISO, items: [] });
+        dateGroups.get(t.dateISO).items.push(t);
+      });
+
+      let html = '';
+      dateGroups.forEach(group => {
+        html += `
+          <div class="px-4 py-2 bg-canvas border-b border-hairline flex items-center justify-between text-[10px] font-mono tracking-wide">
+            <span class="${group.isToday ? 'text-txtPrimary font-medium' : 'text-txtMuted'}">${group.label}</span>
+            ${group.isToday ? '<span class="font-sans text-[10px] text-emerald font-medium">Имрӯз</span>' : ''}
+          </div>`;
+        html += group.items.map(t => {
+          const active = t.id === selectedTradeId;
+          const win = t.pnl >= 0;
+          const editable = isTradeEditable(t);
+          const sessBadge = getSessionShortBadge(t.time);
+          return `
+            <div onclick="selectTradeFromSidebar('${t.id}')" class="px-4 py-3 border-b border-hairline cursor-pointer transition-colors relative ${active ? 'bg-elevated/75' : 'hover:bg-elevated/35'}">
+              ${active ? '<div class="absolute left-0 top-0 bottom-0 w-[2px] bg-emerald"></div>' : ''}
+              <div class="flex items-center justify-between mb-1">
+                <div class="flex items-center gap-2">
+                  <span class="font-mono text-[11px] font-semibold ${t.side === 'BUY' ? 'text-emerald' : 'text-crimson'}">${t.side}</span>
+                  <span class="font-mono text-[11px] text-txtSecondary tabular-nums">${t.time}</span>
+                  <span class="font-mono text-[9px] px-1.5 py-0.5 rounded bg-canvas border border-hairline text-txtMuted">${sessBadge}</span>
+                </div>
+                <span class="font-mono text-xs font-semibold tabular-nums ${win ? 'text-emerald' : 'text-crimson'}">${(win ? '+$' : '-$') + Math.abs(t.pnl).toFixed(2)}</span>
+              </div>
+              <div class="flex items-center justify-between text-[11px] font-mono tabular-nums text-txtMuted">
+                <span>${t.entry.toFixed(dec)} → ${t.exit.toFixed(dec)}</span>
+                <div class="flex items-center gap-2">
+                  <span class="${win ? 'text-emerald/85' : 'text-crimson/85'}">${t.rr >= 0 ? '+' : ''}${t.rr.toFixed(1)}R</span>
+                  ${!editable ? '<i data-lucide="lock" class="w-3 h-3 text-txtMuted stroke-[1.5]"></i>' : ''}
+                </div>
+              </div>
+            </div>`;
+        }).join('');
+      });
+
+      container.innerHTML = html;
+      lucide.createIcons();
+    }
+
+    function selectTradeFromSidebar(id) {
+      if (activeView !== 'journal') switchView('journal');
+      selectTrade(id);
+    }
+
+    // =========================================================================
+    // SELECT TRADE + 8 METRIC CARDS + HORIZONTAL SCROLL NOTE STRIPS
+    // =========================================================================
+    function selectTrade(id) {
+      selectedTradeId = id;
+      showChartLevels = false;
+      isNoteEditorExpanded = false;
+      const pill = document.getElementById('chart-tap-pill');
+      if (pill) pill.classList.add('hidden');
+      closeAndResetReplay();
+      closeSimilarityOverlay();
+      if (window.innerWidth < 1024 && isMobileSidebarOpen) closeSidebar();
+
+      const trade = trades.find(t => t.id === id);
+      if (!trade) return;
+
+      const sideBadge = document.getElementById('tb-side-badge');
+      sideBadge.textContent = trade.side;
+      sideBadge.className = `font-mono text-[11px] font-semibold ${trade.side === 'BUY' ? 'text-emerald' : 'text-crimson'}`;
+      document.getElementById('tb-time').textContent = trade.time;
+      document.getElementById('tb-date-full').textContent = `${trade.dateLabel} 2026`;
+
+      renderTradesList();
+      renderMetricsStrip(trade);
+      renderNotePanel(trade);
+
+      currentCandles = generateCandlesForTrade(trade, currentTimeframe);
+      replayVisibleCount = currentCandles.length;
+      renderLightweightChartData();
+      if (lwChart) lwChart.timeScale().fitContent();
+    }
+
+    function renderMetricsStrip(t) {
+      const win = t.pnl >= 0;
+      const dec = getPairCfg(t.pair || activePair).decimals;
+
+      document.getElementById('trade-metrics-strip').innerHTML = `
+        <button type="button" onclick="toggleLevelFromMetricCard()" class="text-left p-2.5 rounded-lg border border-hairline bg-surface hover:border-hairlineFocus transition-colors cursor-pointer">
+          <span class="text-[10px] text-txtSecondary block font-sans">Даромад</span>
+          <span id="ms-entry" class="text-xs text-txtPrimary font-medium mt-0.5 block">0</span>
+        </button>
+        <button type="button" onclick="toggleLevelFromMetricCard()" class="text-left p-2.5 rounded-lg border border-hairline bg-surface hover:border-hairlineFocus transition-colors cursor-pointer">
+          <span class="text-[10px] text-txtSecondary block font-sans">Баромад</span>
+          <span id="ms-exit" class="text-xs text-txtPrimary font-medium mt-0.5 block">0</span>
+        </button>
+        <button type="button" onclick="toggleLevelFromMetricCard()" class="text-left p-2.5 rounded-lg border border-hairline bg-surface hover:border-hairlineFocus transition-colors cursor-pointer">
+          <span class="text-[10px] text-txtSecondary block font-sans">Stop-Loss</span>
+          <span id="ms-sl" class="text-xs text-crimson font-medium mt-0.5 block">0</span>
+        </button>
+        <button type="button" onclick="toggleLevelFromMetricCard()" class="text-left p-2.5 rounded-lg border border-hairline bg-surface hover:border-hairlineFocus transition-colors cursor-pointer">
+          <span class="text-[10px] text-txtSecondary block font-sans">Take-Profit</span>
+          <span id="ms-tp" class="text-xs text-emerald font-medium mt-0.5 block">0</span>
+        </button>
+
+        <div class="p-2.5 rounded-lg border border-hairline bg-surface">
+          <span class="text-[10px] text-txtSecondary block font-sans">Ҳаҷм</span>
+          <span id="ms-lots" class="text-xs text-txtSecondary font-medium mt-0.5 block">0.00</span>
+        </div>
+        <div class="p-2.5 rounded-lg border border-hairline bg-surface">
+          <span class="text-[10px] text-txtSecondary block font-sans">Плечо</span>
+          <span id="ms-lev" class="text-xs text-txtSecondary font-medium mt-0.5 block">1:0</span>
+        </div>
+        <div class="p-2.5 rounded-lg border border-hairline bg-surface">
+          <span class="text-[10px] text-txtSecondary block font-sans">R:R</span>
+          <span id="ms-rr" class="text-[15px] leading-tight font-semibold ${win ? 'text-emerald' : 'text-crimson'} mt-0.5 block">0.0R</span>
+        </div>
+        <div class="p-2.5 rounded-lg border border-hairline bg-surface">
+          <span class="text-[10px] text-txtSecondary block font-sans">PnL</span>
+          <span id="ms-pnl" class="text-[15px] leading-tight font-semibold ${win ? 'text-emerald' : 'text-crimson'} mt-0.5 block">$0.00</span>
+        </div>`;
+
+      animateNumber(document.getElementById('ms-entry'), t.entry, v => v.toFixed(dec), 740);
+      animateNumber(document.getElementById('ms-exit'), t.exit, v => v.toFixed(dec), 740);
+      animateNumber(document.getElementById('ms-sl'), t.sl, v => v.toFixed(dec), 740);
+      animateNumber(document.getElementById('ms-tp'), t.tp, v => v.toFixed(dec), 740);
+      animateNumber(document.getElementById('ms-lots'), t.lots, v => v.toFixed(2), 680);
+      animateNumber(document.getElementById('ms-lev'), t.leverage || 500, v => `1:${Math.round(v)}`, 680);
+      animateNumber(document.getElementById('ms-rr'), t.rr, v => `${v >= 0 ? '+' : ''}${v.toFixed(1)}R`, 840);
+      animateNumber(document.getElementById('ms-pnl'), t.pnl, v => `${v >= 0 ? '+$' : '-$'}${Math.abs(v).toFixed(2)}`, 880);
+    }
+
+    // Helper: Build single-row horizontal scrollable strip with separate borderless '+' at right end
+    function buildHorizontalStripHTML(rowId, chipsHtml, type, context) {
+      return `
+        <div id="${rowId}" class="flex items-center gap-2 min-w-0">
+          <div class="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap py-0.5" data-h-scroll="true">
+            ${chipsHtml}
+          </div>
+          <button type="button" onclick="openEndInlineAdder('${rowId}', '${type}', '${context}')" title="Илова" class="shrink-0 p-1.5 text-txtSecondary hover:text-emerald transition-colors active:scale-90 cursor-pointer">
+            <i data-lucide="plus" class="w-3.5 h-3.5 stroke-[1.75]"></i>
+          </button>
+        </div>`;
+    }
+
+    function openEndInlineAdder(rowId, type, context) {
+      const row = document.getElementById(rowId);
+      if (!row || row.querySelector('.end-adder-input')) return;
+      const plusBtn = row.lastElementChild;
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.placeholder = type === 'tag' ? '#Тег' : (type === 'psych' ? 'Ҳолат...' : 'Қоида...');
+      input.className = 'end-adder-input shrink-0 w-24 px-2 py-1 rounded-md border border-emerald bg-canvas text-[11px] text-txtPrimary ' + (type === 'tag' ? 'font-mono' : 'font-sans');
+
+      const commit = () => {
+        let val = input.value.trim();
+        if (val) {
+          if (type === 'tag') {
+            if (!val.startsWith('#')) val = '#' + val;
+            if (!tagOptions.includes(val)) { tagOptions.push(val); persistOptions(); }
+            if (context === 'today') {
+              const trade = trades.find(t => t.id === selectedTradeId);
+              if (trade && isTradeEditable(trade)) {
+                if (!trade.tags) trade.tags = [];
+                if (!trade.tags.includes(val)) trade.tags.push(val);
+                persistTrades(); renderNotePanel(trade); return;
+              }
+            } else { if (!modalTags.includes(val)) modalTags.push(val); renderModalHorizontalRows(); return; }
+          } else if (type === 'psych') {
+            if (!psychologyOptions.includes(val)) { psychologyOptions.push(val); persistOptions(); }
+            if (context === 'today') {
+              const trade = trades.find(t => t.id === selectedTradeId);
+              if (trade && isTradeEditable(trade)) { trade.psychology = val; persistTrades(); renderNotePanel(trade); return; }
+            } else { modalPsych = val; renderModalHorizontalRows(); return; }
+          } else if (type === 'rule') {
+            if (!ruleOptions.includes(val)) { ruleOptions.push(val); persistOptions(); }
+            if (context === 'today') {
+              const trade = trades.find(t => t.id === selectedTradeId);
+              if (trade && isTradeEditable(trade)) {
+                if (!trade.checklist) trade.checklist = [];
+                if (!trade.checklist.includes(val)) trade.checklist.push(val);
+                persistTrades(); renderNotePanel(trade); return;
+              }
+            } else { if (!modalRules.includes(val)) modalRules.push(val); renderModalHorizontalRows(); return; }
+          }
+        }
+        input.remove();
+        if (plusBtn) plusBtn.classList.remove('hidden');
+      };
+
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); commit(); }
+        else if (e.key === 'Escape') { input.remove(); if (plusBtn) plusBtn.classList.remove('hidden'); }
+      });
+      input.addEventListener('blur', commit);
+      if (plusBtn) plusBtn.classList.add('hidden');
+      row.appendChild(input);
+      input.focus();
+    }
+
+    function renderNotePanel(trade) {
+      const actionEl = document.getElementById('note-header-action');
+      const bodyEl = document.getElementById('note-panel-body');
+      const editable = isTradeEditable(trade);
+      const discPct = getTradeDisciplinePct(trade);
+      const shots = trade.screenshots || [];
+
+      if (!editable) {
+        // Strictly Immutable Past Preview with Horizontal Scroll Strips
+        actionEl.innerHTML = `<i data-lucide="lock" title="Қулф шудааст" class="w-4 h-4 text-txtMuted stroke-[1.5]"></i>`;
+        const tagsHtml = (trade.tags && trade.tags.length)
+          ? trade.tags.map(tag => `<span class="shrink-0 px-2 py-0.5 rounded-md bg-canvas border border-hairline font-mono text-[11px] text-emerald">${escapeHtml(tag)}</span>`).join('')
+          : `<span class="font-mono text-[11px] text-txtMuted">—</span>`;
+
+        const shotsHtml = shots.length
+          ? `<div class="flex items-center gap-2 overflow-x-auto no-scrollbar" data-h-scroll="true">${shots.map(src => `<img src="${src}" onclick="openLightbox('${src}')" class="shrink-0 w-16 h-12 rounded-lg border border-hairline object-cover cursor-pointer hover:border-emerald transition-colors" />`).join('')}</div>`
+          : '';
+
+        bodyEl.innerHTML = `
+          <div class="view-animate flex flex-col gap-3">
+            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap" data-h-scroll="true">${tagsHtml}</div>
+            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap" data-h-scroll="true">
+              <span class="shrink-0 px-2.5 py-1 rounded-md bg-canvas border border-hairline text-[11px] font-medium text-txtSecondary">${escapeHtml(trade.psychology || '—')}</span>
+              <span class="shrink-0 px-2.5 py-1 rounded-md bg-canvas border border-hairline font-mono text-[11px] ${discPct >= 75 ? 'text-emerald' : 'text-amber'}">Интизом ${discPct}%</span>
+            </div>
+            ${shotsHtml}
+            <div class="pt-3 border-t border-hairline">
+              <p class="text-[13px] text-txtPrimary/95 leading-relaxed whitespace-pre-line">${trade.note ? escapeHtml(trade.note) : '<span class="text-txtMuted">Заметка нест</span>'}</p>
+            </div>
+          </div>`;
+      } else {
+        // Editable Today's Trade: Horizontal Scroll Strips ALWAYS accessible + Compact Expandable "+ Заметка"
+        actionEl.innerHTML = `
+          <button type="button" onclick="lockTodayTrade()" title="Қулф кардан" class="text-txtSecondary hover:text-emerald transition-colors p-0.5 active:scale-90 cursor-pointer">
+            <i data-lucide="lock-open" class="w-4 h-4 stroke-[1.5]"></i>
+          </button>`;
+
+        const allTags = Array.from(new Set([...tagOptions, ...(trade.tags || [])]));
+        const tagChips = allTags.map(tag => {
+          const active = (trade.tags || []).includes(tag);
+          return `<button type="button" onclick="toggleTodayTag('${tag.replace(/'/g, "\\'")}')" class="shrink-0 px-2.5 py-1 rounded-md font-mono text-[11px] border transition-colors cursor-pointer ${active ? 'border-emerald bg-emerald/10 text-emerald' : 'border-hairline bg-canvas text-txtSecondary hover:text-txtPrimary'}">${escapeHtml(tag)}</button>`;
+        }).join('');
+
+        const allPsych = Array.from(new Set([...psychologyOptions, ...(trade.psychology ? [trade.psychology] : [])]));
+        const psychChips = allPsych.map(opt => {
+          const active = trade.psychology === opt;
+          return `<button type="button" onclick="updateTodayField('psychology', '${opt.replace(/'/g, "\\'")}')" class="shrink-0 px-2.5 py-1 rounded-md text-[11px] border transition-colors cursor-pointer ${active ? 'border-emerald bg-emerald/10 text-emerald font-medium' : 'border-hairline bg-canvas text-txtSecondary hover:text-txtPrimary'}">${escapeHtml(opt)}</button>`;
+        }).join('');
+
+        const allRules = Array.from(new Set([...ruleOptions, ...(trade.checklist || [])]));
+        const ruleChips = allRules.map(rule => {
+          const checked = (trade.checklist || []).includes(rule);
+          return `<button type="button" onclick="toggleTodayChecklist('${rule.replace(/'/g, "\\'")}')" class="shrink-0 px-2.5 py-1 rounded-md text-[11px] border flex items-center gap-1.5 transition-colors cursor-pointer ${checked ? 'border-emerald bg-emerald/10 text-emerald' : 'border-hairline bg-canvas text-txtSecondary hover:text-txtPrimary'}">
+            <i data-lucide="${checked ? 'check' : 'circle'}" class="w-3 h-3 stroke-[1.75]"></i>
+            <span>${escapeHtml(rule)}</span>
+          </button>`;
+        }).join('');
+
+        let noteBoxHtml = '';
+        if (!isNoteEditorExpanded) {
+          if (trade.note && trade.note.trim()) {
+            const thumb = shots.length ? `<img src="${shots[0]}" class="w-10 h-8 rounded border border-hairline object-cover shrink-0" />` : '';
+            noteBoxHtml = `
+              <button type="button" onclick="expandNoteEditor()" class="w-full text-left rounded-lg border border-hairline bg-canvas hover:border-hairlineFocus p-3 transition-colors cursor-pointer flex items-center justify-between gap-2.5">
+                <p class="text-xs text-txtPrimary/90 leading-relaxed line-clamp-2 flex-1">${escapeHtml(trade.note)}</p>
+                ${thumb}
+              </button>`;
+          } else {
+            noteBoxHtml = `
+              <button type="button" onclick="expandNoteEditor()" class="w-full rounded-lg border border-dashed border-hairline hover:border-emerald bg-canvas/60 py-3 px-4 flex items-center justify-center gap-2 text-xs text-txtSecondary hover:text-emerald transition-colors cursor-pointer">
+                <i data-lucide="plus" class="w-3.5 h-3.5 stroke-[1.75]"></i>
+                <span>Заметка</span>
+              </button>`;
+          }
+        } else {
+          const shotsHtml = shots.map((src, idx) => `
+            <div class="relative shrink-0">
+              <img src="${src}" onclick="openLightbox('${src}')" class="w-16 h-11 rounded-lg border border-hairline object-cover cursor-pointer" />
+              <button type="button" onclick="removeTodayScreenshot(${idx})" class="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-surface border border-hairline text-txtSecondary hover:text-crimson flex items-center justify-center cursor-pointer">
+                <i data-lucide="x" class="w-2.5 h-2.5 stroke-[2]"></i>
+              </button>
+            </div>`).join('');
+
+          noteBoxHtml = `
+            <div class="pop-animate flex flex-col gap-3 pt-1">
+              <textarea id="today-note-input" rows="3" placeholder="Сабаби даромад, сохтори бозор ва хулоса..." class="w-full rounded-lg border border-hairline bg-canvas p-3 text-xs text-txtPrimary placeholder:text-txtMuted leading-relaxed resize-none">${escapeHtml(trade.note || '')}</textarea>
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 overflow-x-auto no-scrollbar" data-h-scroll="true">
+                  <input type="file" id="note-shot-input" accept="image/*" onchange="handleNoteScreenshotUpload(event)" class="hidden" />
+                  <button type="button" onclick="document.getElementById('note-shot-input').click()" title="Иловаи скриншот" class="shrink-0 p-1.5 text-txtSecondary hover:text-emerald transition-colors cursor-pointer">
+                    <i data-lucide="image-plus" class="w-4 h-4 stroke-[1.5]"></i>
+                  </button>
+                  ${shotsHtml}
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <button type="button" onclick="collapseNoteEditor()" class="px-2.5 py-1.5 rounded-lg text-[11px] text-txtSecondary hover:text-txtPrimary transition-colors cursor-pointer">Пӯшидан</button>
+                  <button type="button" onclick="saveAndCollapseNote()" class="px-3.5 py-1.5 rounded-lg bg-emerald hover:bg-emerald-hover text-emerald-dark text-[11px] font-semibold transition-colors cursor-pointer">Сабт</button>
+                </div>
+              </div>
+            </div>`;
+        }
+
+        bodyEl.innerHTML = `
+          ${buildHorizontalStripHTML('today-tag-row', tagChips, 'tag', 'today')}
+          ${buildHorizontalStripHTML('today-psych-row', psychChips, 'psych', 'today')}
+          ${buildHorizontalStripHTML('today-rule-row', ruleChips, 'rule', 'today')}
+          ${noteBoxHtml}`;
+      }
+      lucide.createIcons();
+    }
+
+    function expandNoteEditor() {
+      isNoteEditorExpanded = true;
+      const trade = trades.find(t => t.id === selectedTradeId);
+      if (trade) {
+        renderNotePanel(trade);
+        const ta = document.getElementById('today-note-input');
+        if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+      }
+    }
+
+    function collapseNoteEditor() {
+      isNoteEditorExpanded = false;
+      const trade = trades.find(t => t.id === selectedTradeId);
+      if (trade) renderNotePanel(trade);
+    }
+
+    function saveAndCollapseNote() {
+      const trade = trades.find(t => t.id === selectedTradeId);
+      const ta = document.getElementById('today-note-input');
+      if (trade && ta && isTradeEditable(trade)) {
+        trade.note = ta.value.trim();
+        persistTrades();
+        showToast('Заметка сабт шуд');
+      }
+      isNoteEditorExpanded = false;
+      if (trade) renderNotePanel(trade);
+    }
+
+    function toggleTodayChecklist(rule) {
+      const trade = trades.find(t => t.id === selectedTradeId);
+      if (!trade || !isTradeEditable(trade)) return;
+      if (!Array.isArray(trade.checklist)) trade.checklist = [];
+      trade.checklist = trade.checklist.includes(rule)
+        ? trade.checklist.filter(r => r !== rule)
+        : [...trade.checklist, rule];
+      persistTrades();
+      renderNotePanel(trade);
+    }
+
+    function handleNoteScreenshotUpload(event) {
+      const file = (event.target.files || [])[0];
+      const trade = trades.find(t => t.id === selectedTradeId);
+      if (!file || !trade || !isTradeEditable(trade)) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        if (!Array.isArray(trade.screenshots)) trade.screenshots = [];
+        trade.screenshots.push(e.target.result);
+        persistTrades();
+        renderNotePanel(trade);
+        showToast('Скриншот илова шуд');
+      };
+      reader.readAsDataURL(file);
+      event.target.value = '';
+    }
+
+    function removeTodayScreenshot(idx) {
+      const trade = trades.find(t => t.id === selectedTradeId);
+      if (!trade || !isTradeEditable(trade)) return;
+      trade.screenshots.splice(idx, 1);
+      persistTrades();
+      renderNotePanel(trade);
+    }
+
+    function openLightbox(src) {
+      isLightboxOpen = true;
+      document.getElementById('lightbox-img').src = src;
+      const lb = document.getElementById('screenshot-lightbox');
+      lb.classList.remove('hidden'); lb.classList.add('flex');
+      pushHistoryState('lightbox');
+    }
+
+    function closeLightbox() {
+      isLightboxOpen = false;
+      const lb = document.getElementById('screenshot-lightbox');
+      lb.classList.add('hidden'); lb.classList.remove('flex');
+    }
+
+    function updateTodayField(field, value) {
+      const trade = trades.find(t => t.id === selectedTradeId);
+      if (!trade || !isTradeEditable(trade)) return;
+      trade[field] = value;
+      persistTrades();
+      renderNotePanel(trade);
+    }
+
+    function toggleTodayTag(tag) {
+      const trade = trades.find(t => t.id === selectedTradeId);
+      if (!trade || !isTradeEditable(trade)) return;
+      if (!trade.tags) trade.tags = [];
+      trade.tags = trade.tags.includes(tag) ? trade.tags.filter(t => t !== tag) : [...trade.tags, tag];
+      persistTrades();
+      renderNotePanel(trade);
+    }
+
+    function lockTodayTrade() {
+      const trade = trades.find(t => t.id === selectedTradeId);
+      if (!trade || !isTradeEditable(trade)) return;
+      trade.locked = true;
+      isNoteEditorExpanded = false;
+      persistTrades();
+      renderTradesList();
+      renderNotePanel(trade);
+      showToast('Қулф карда шуд');
+    }
+
+    // =========================================================================
+    // VIEW 2: ДАШБОРД
+    // =========================================================================
+    function renderDashboard() {
+      const list = getPairTrades(activePair);
+      const startBal = settings.initialBalance || 10000;
+      const total = list.length;
+      const wins = list.filter(t => t.pnl > 0);
+      const losses = list.filter(t => t.pnl < 0);
+      const netPnl = list.reduce((s, t) => s + t.pnl, 0);
+      const balance = startBal + netPnl;
+      const netPct = (netPnl / startBal) * 100;
+      const wr = total ? (wins.length / total) * 100 : 0;
+      const grossWin = wins.reduce((s, t) => s + t.pnl, 0);
+      const grossLoss = Math.abs(losses.reduce((s, t) => s + t.pnl, 0));
+      const pf = grossLoss > 0 ? grossWin / grossLoss : (grossWin > 0 ? 9.99 : 0);
+      const avgRR = total ? list.reduce((s, t) => s + t.rr, 0) / total : 0;
+
+      // Daily Loss Guardrail
+      const todayPnl = trades.filter(t => t.dateISO === TODAY_ISO).reduce((s, t) => s + t.pnl, 0);
+      const limitPct = settings.dailyLossLimitPct || 3.0;
+      const limitUsd = startBal * (limitPct / 100);
+      const todayLossPct = todayPnl < 0 ? (Math.abs(todayPnl) / startBal) * 100 : 0;
+      const usedRatio = todayPnl < 0 ? Math.min(100, (Math.abs(todayPnl) / limitUsd) * 100) : 0;
+
+      const gPnlEl = document.getElementById('guardrail-today-pnl');
+      const gBar = document.getElementById('guardrail-bar');
+      const gIcon = document.getElementById('guardrail-icon');
+      gPnlEl.textContent = `${todayPnl >= 0 ? '+$' : '-$'}${Math.abs(todayPnl).toFixed(2)}`;
+      gPnlEl.className = `font-mono font-semibold tabular-nums ${todayPnl >= 0 ? 'text-emerald' : 'text-crimson'}`;
+      document.getElementById('guardrail-limit-text').textContent = `${todayLossPct > 0 ? '-' + todayLossPct.toFixed(1) : '0.0'}% / -${limitPct.toFixed(1)}%`;
+
+      let barColor = 'bg-emerald', iconColor = 'text-emerald';
+      if (usedRatio >= 80) { barColor = 'bg-crimson'; iconColor = 'text-crimson'; }
+      else if (usedRatio >= 45) { barColor = 'bg-amber'; iconColor = 'text-amber'; }
+      gBar.className = `h-full transition-all duration-500 ${barColor}`;
+      gBar.style.width = `${todayPnl < 0 ? usedRatio : 0}%`;
+      gIcon.className = `w-4 h-4 stroke-[1.5] ${iconColor}`;
+
+      const chrono = [...list].sort((a, b) => (a.dateISO + a.time).localeCompare(b.dateISO + b.time));
+      let running = startBal, peak = startBal, maxDD = 0;
+      chrono.forEach(t => {
+        running += t.pnl;
+        if (running > peak) peak = running;
+        const dd = peak - running;
+        if (dd > maxDD) maxDD = dd;
+      });
+      const maxDDPct = peak > 0 ? (maxDD / peak) * 100 : 0;
+
+      const netEl = document.getElementById('dash-net-pnl');
+      netEl.className = `font-mono text-lg sm:text-xl font-semibold tabular-nums ${netPnl >= 0 ? 'text-emerald' : 'text-crimson'}`;
+
+      animateNumber(document.getElementById('dash-balance'), balance, v => `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, 880);
+      animateNumber(netEl, netPnl, v => `${v >= 0 ? '+$' : '-$'}${Math.abs(v).toFixed(2)}`, 880);
+      animateNumber(document.getElementById('dash-net-pct'), netPct, v => `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`, 820);
+      animateNumber(document.getElementById('dash-winrate'), wr, v => `${v.toFixed(1)}%`, 820);
+      document.getElementById('dash-wl-count').textContent = `${wins.length} / ${losses.length}`;
+      animateNumber(document.getElementById('dash-pf'), pf, v => v.toFixed(2), 820);
+      animateNumber(document.getElementById('dash-avg-rr'), avgRR, v => `${v >= 0 ? '+' : ''}${v.toFixed(2)}R`, 820);
+      animateNumber(document.getElementById('dash-dd'), -maxDD, v => `-$${Math.abs(v).toFixed(2)}`, 820);
+      animateNumber(document.getElementById('dash-dd-pct'), -maxDDPct, v => `-${Math.abs(v).toFixed(1)}%`, 820);
+
+      drawEquityCurve(chrono, startBal);
+      renderSessionBreakdown(list);
+      renderDisciplineAnalytics(list);
+      renderBreakdown('dash-tag-breakdown', list, t => (t.tags && t.tags.length ? t.tags : ['Бе тег']), false, 4);
+      renderBreakdown('dash-psych-breakdown', list, t => [t.psychology || 'Дигар'], true);
+    }
+
+    function renderSessionBreakdown(list) {
+      const el = document.getElementById('dash-session-breakdown');
+      const sessions = [
+        { name: 'Осиё', range: '00:00–08:59' },
+        { name: 'Лондон', range: '09:00–14:59' },
+        { name: 'Ню-Йорк', range: '15:00–23:59' }
+      ];
+      el.innerHTML = sessions.map(s => {
+        const items = list.filter(t => getTradeSession(t.time) === s.name);
+        const count = items.length;
+        const wins = items.filter(t => t.pnl > 0).length;
+        const wr = count ? Math.round((wins / count) * 100) : 0;
+        const pnl = items.reduce((sum, t) => sum + t.pnl, 0);
+        const win = pnl >= 0;
+        return `
+          <div class="flex flex-col gap-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <div class="flex items-center gap-2">
+                <span class="font-medium text-txtPrimary">${s.name}</span>
+                <span class="font-mono text-[10px] text-txtMuted">${s.range}</span>
+                <span class="font-mono text-[10px] text-txtMuted">(${count})</span>
+              </div>
+              <div class="flex items-center gap-3 font-mono tabular-nums">
+                <span class="text-[11px] text-txtSecondary">${count ? wr + '%' : '—'}</span>
+                <span class="text-xs font-semibold ${count === 0 ? 'text-txtMuted' : (win ? 'text-emerald' : 'text-crimson')}">${count ? ((win ? '+$' : '-$') + Math.abs(pnl).toFixed(0)) : '$0'}</span>
+              </div>
+            </div>
+            <div class="w-full h-[2px] rounded-full bg-canvas overflow-hidden">
+              <div class="h-full ${win ? 'bg-emerald' : 'bg-crimson'}" style="width:${wr}%"></div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function renderDisciplineAnalytics(list) {
+      const overallEl = document.getElementById('dash-disc-overall');
+      const compEl = document.getElementById('dash-disc-compare');
+      if (!list.length) {
+        overallEl.textContent = '0%';
+        compEl.innerHTML = `<div class="col-span-2 text-xs text-txtMuted">Маълумот нест</div>`;
+        return;
+      }
+      const avgDisc = Math.round(list.reduce((s, t) => s + getTradeDisciplinePct(t), 0) / list.length);
+      overallEl.textContent = `${avgDisc}%`;
+
+      const good = list.filter(t => getTradeDisciplinePct(t) >= 100);
+      const bad = list.filter(t => getTradeDisciplinePct(t) < 100);
+      const goodWR = good.length ? Math.round((good.filter(t => t.pnl > 0).length / good.length) * 100) : 0;
+      const badWR = bad.length ? Math.round((bad.filter(t => t.pnl > 0).length / bad.length) * 100) : 0;
+      const goodAvg = good.length ? good.reduce((s, t) => s + t.pnl, 0) / good.length : 0;
+      const badAvg = bad.length ? bad.reduce((s, t) => s + t.pnl, 0) / bad.length : 0;
+
+      compEl.innerHTML = `
+        <div class="rounded-lg border border-hairline bg-canvas p-3">
+          <span class="text-[10px] text-txtSecondary block">100% риоя</span>
+          <span class="font-mono text-base font-semibold text-emerald mt-0.5 block">${goodWR}% WR</span>
+          <span class="font-mono text-[10px] text-txtMuted">${goodAvg >= 0 ? '+$' : '-$'}${Math.abs(goodAvg).toFixed(0)} миёна</span>
+        </div>
+        <div class="rounded-lg border border-hairline bg-canvas p-3">
+          <span class="text-[10px] text-txtSecondary block">Вайронкунии қоида</span>
+          <span class="font-mono text-base font-semibold text-crimson mt-0.5 block">${badWR}% WR</span>
+          <span class="font-mono text-[10px] text-txtMuted">${badAvg >= 0 ? '+$' : '-$'}${Math.abs(badAvg).toFixed(0)} миёна</span>
+        </div>`;
+    }
+
+    function drawEquityCurve(chrono, startBal) {
+      const svg = document.getElementById('equity-svg');
+      const wrap = document.getElementById('equity-chart-wrap');
+      const tt = document.getElementById('equity-tooltip');
+      if (!svg || !wrap) return;
+      tt.classList.add('hidden');
+
+      const pts = [{ label: 'Оғоз', val: startBal }];
+      let bal = startBal;
+      (chrono || []).forEach(t => { bal += t.pnl; pts.push({ label: t.dateLabel, val: bal }); });
+
+      const w = wrap.clientWidth || 320;
+      const h = wrap.clientHeight || 220;
+      const padL = 56, padR = 14, padT = 14, padB = 26;
+      const chartW = Math.max(60, w - padL - padR);
+      const chartH = Math.max(60, h - padT - padB);
+
+      const vals = pts.map(p => p.val);
+      const minV = Math.min(...vals), maxV = Math.max(...vals);
+      const span = Math.max(100, (maxV - minV) * 1.15);
+      const baseMin = minV - span * 0.08;
+
+      const xFor = i => padL + (pts.length <= 1 ? chartW / 2 : (i / (pts.length - 1)) * chartW);
+      const yFor = v => padT + chartH - ((v - baseMin) / span) * chartH;
+
+      let html = '';
+      for (let g = 0; g <= 3; g++) {
+        const gv = baseMin + (span * g) / 3;
+        const gy = yFor(gv);
+        html += `<line x1="${padL}" y1="${gy}" x2="${w - padR}" y2="${gy}" stroke="#22262F" stroke-width="1" />`;
+        html += `<text x="${padL - 8}" y="${gy + 3}" text-anchor="end" fill="#7E8594" font-family="JetBrains Mono" font-size="10">$${Math.round(gv)}</text>`;
+      }
+
+      const maxLabels = Math.max(2, Math.floor(chartW / 72));
+      const step = Math.max(1, Math.ceil((pts.length - 1) / (maxLabels - 1)));
+      pts.forEach((p, i) => {
+        if (i === 0 || i === pts.length - 1 || (i % step === 0 && pts.length - 1 - i >= step * 0.6)) {
+          html += `<text x="${xFor(i)}" y="${h - 6}" text-anchor="middle" fill="#7E8594" font-family="JetBrains Mono" font-size="10">${p.label}</text>`;
+        }
+      });
+
+      const polyPts = pts.map((p, i) => `${xFor(i).toFixed(1)},${yFor(p.val).toFixed(1)}`).join(' ');
+      html += `<polyline fill="none" stroke="#3ECF8E" stroke-width="2" points="${polyPts}" />`;
+
+      pts.forEach((p, i) => {
+        const cx = xFor(i).toFixed(1), cy = yFor(p.val).toFixed(1);
+        html += `<circle cx="${cx}" cy="${cy}" r="3.5" fill="#0D0F13" stroke="#3ECF8E" stroke-width="2" class="cursor-pointer"
+          onmouseenter="showEqTooltip(${cx}, ${cy}, '${p.label}', ${p.val})"
+          onclick="showEqTooltip(${cx}, ${cy}, '${p.label}', ${p.val})" />`;
+      });
+
+      svg.innerHTML = html;
+    }
+
+    function showEqTooltip(x, y, label, val) {
+      const tt = document.getElementById('equity-tooltip');
+      const wrap = document.getElementById('equity-chart-wrap');
+      document.getElementById('eq-tt-date').textContent = label;
+      document.getElementById('eq-tt-val').textContent = `$${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      tt.classList.remove('hidden');
+      tt.style.left = `${Math.min(Math.max(8, x - 44), wrap.clientWidth - 115)}px`;
+      tt.style.top = `${Math.max(6, y - 48)}px`;
+    }
+
+    function renderBreakdown(containerId, list, keyFn, showBar, limit = 10) {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      const map = new Map();
+      list.forEach(t => {
+        keyFn(t).forEach(k => {
+          if (!map.has(k)) map.set(k, { count: 0, wins: 0, pnl: 0 });
+          const item = map.get(k);
+          item.count++;
+          if (t.pnl > 0) item.wins++;
+          item.pnl += t.pnl;
+        });
+      });
+
+      const entries = Array.from(map.entries()).sort((a, b) => b[1].pnl - a[1].pnl).slice(0, limit);
+      if (!entries.length) {
+        el.innerHTML = `<div class="text-xs text-txtMuted">Маълумот нест</div>`;
+        return;
+      }
+
+      el.innerHTML = entries.map(([name, s]) => {
+        const wr = Math.round((s.wins / s.count) * 100);
+        const win = s.pnl >= 0;
+        return `
+          <div class="flex flex-col gap-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="${showBar ? 'text-txtPrimary font-medium' : 'font-mono text-emerald'} truncate">${escapeHtml(name)}</span>
+                <span class="font-mono text-[10px] text-txtMuted">${s.count}</span>
+              </div>
+              <div class="flex items-center gap-3 font-mono tabular-nums shrink-0">
+                <span class="text-[11px] text-txtSecondary">${wr}%</span>
+                <span class="text-xs font-semibold ${win ? 'text-emerald' : 'text-crimson'}">${(win ? '+$' : '-$') + Math.abs(s.pnl).toFixed(0)}</span>
+              </div>
+            </div>
+            ${showBar ? `<div class="w-full h-[2px] rounded-full bg-canvas overflow-hidden"><div class="h-full ${win ? 'bg-emerald' : 'bg-crimson'}" style="width:${wr}%"></div></div>` : ''}
+          </div>`;
+      }).join('');
+    }
+
+    // =========================================================================
+    // VIEW 3: ТАҚВИМ (MOBILE 7-COL + DESKTOP 8-COL)
+    // =========================================================================
+    function switchCalendarMonth(delta) {
+      calMonth += delta;
+      if (calMonth < 0) { calMonth = 11; calYear--; }
+      else if (calMonth > 11) { calMonth = 0; calYear++; }
+      selectedMobileDay = 1;
+      renderCalendar();
+    }
+
+    function renderCalendar() {
+      document.getElementById('cal-month-title').textContent = `${MONTHS_TG[calMonth]} ${calYear}`;
+      const prefix = `${calYear}-${String(calMonth + 1).padStart(2, '0')}`;
+      const list = getPairTrades(activePair).filter(t => t.dateISO.startsWith(prefix));
+
+      const dayMap = new Map();
+      list.forEach(t => {
+        const dayNum = parseInt(t.dateISO.split('-')[2], 10);
+        if (!dayMap.has(dayNum)) dayMap.set(dayNum, { pnl: 0, rr: 0, items: [], locked: t.dateISO !== TODAY_ISO || t.locked });
+        const d = dayMap.get(dayNum);
+        d.pnl += t.pnl;
+        d.rr += t.rr;
+        d.items.push(t);
+      });
+
+      const monthPnl = list.reduce((s, t) => s + t.pnl, 0);
+      const activeDays = dayMap.size;
+      let winDays = 0, bestDay = 0;
+      dayMap.forEach(d => {
+        if (d.pnl > 0) winDays++;
+        if (d.pnl > bestDay) bestDay = d.pnl;
+      });
+
+      const mpEl = document.getElementById('cal-month-pnl');
+      mpEl.className = `font-mono text-lg font-semibold tabular-nums ${monthPnl >= 0 ? 'text-emerald' : 'text-crimson'}`;
+      animateNumber(mpEl, monthPnl, v => `${v >= 0 ? '+$' : '-$'}${Math.abs(v).toFixed(2)}`, 840);
+      animateNumber(document.getElementById('cal-active-days'), activeDays, v => `${Math.round(v)}`, 700);
+      animateNumber(document.getElementById('cal-win-days'), winDays, v => `${Math.round(v)}`, 700);
+      animateNumber(document.getElementById('cal-best-day'), bestDay, v => `+$${v.toFixed(2)}`, 840);
+
+      const firstDayJS = new Date(calYear, calMonth, 1).getDay();
+      const startOffset = (firstDayJS + 6) % 7;
+      const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+
+      const cells = [];
+      for (let i = 0; i < startOffset; i++) cells.push(null);
+      for (let d = 1; d <= daysInMonth; d++) cells.push(d);
+      while (cells.length % 7 !== 0) cells.push(null);
+
+      if (!dayMap.has(selectedMobileDay) && dayMap.size > 0) {
+        selectedMobileDay = Array.from(dayMap.keys()).sort((a, b) => b - a)[0];
+      }
+
+      // Desktop 8-col grid
+      let deskHtml = '';
+      for (let w = 0; w < cells.length; w += 7) {
+        const weekSlice = cells.slice(w, w + 7);
+        let weekPnl = 0, weekCount = 0;
+
+        const dayCellsHtml = weekSlice.map(dayNum => {
+          if (!dayNum) return `<div class="h-[78px] rounded-lg border border-hairline/40 bg-canvas/40"></div>`;
+          const info = dayMap.get(dayNum);
+          if (!info) {
+            return `<div class="h-[78px] rounded-lg border border-hairline bg-canvas p-2 flex flex-col justify-between">
+              <span class="font-mono text-[11px] text-txtMuted">${dayNum}</span>
+            </div>`;
+          }
+          weekPnl += info.pnl;
+          weekCount += info.items.length;
+          const win = info.pnl >= 0;
+          return `
+            <button type="button" onclick="openTradeFromCalendar('${info.items[0].id}')" class="h-[78px] text-left rounded-lg border border-hairline bg-canvas hover:border-hairlineFocus p-2 flex flex-col justify-between relative overflow-hidden cursor-pointer transition-colors">
+              <div class="absolute top-0 left-0 right-0 h-[2px] ${win ? 'bg-emerald' : 'bg-crimson'}"></div>
+              <div class="flex items-center justify-between w-full">
+                <span class="font-mono text-[11px] text-txtPrimary font-medium">${dayNum}</span>
+                ${info.locked ? '<i data-lucide="lock" class="w-3 h-3 text-txtMuted stroke-[1.5]"></i>' : ''}
+              </div>
+              <div class="flex flex-col leading-tight font-mono tabular-nums">
+                <span class="text-xs font-semibold ${win ? 'text-emerald' : 'text-crimson'}">${(win ? '+$' : '-$') + Math.abs(info.pnl).toFixed(0)}</span>
+                <span class="text-[10px] text-txtSecondary mt-0.5">${info.rr >= 0 ? '+' : ''}${info.rr.toFixed(1)}R  ${info.items.length}</span>
+              </div>
+            </button>`;
+        }).join('');
+
+        const wWin = weekPnl >= 0;
+        const weekCellHtml = `
+          <div class="h-[78px] rounded-lg border border-hairline bg-elevated/45 p-2 flex flex-col justify-between">
+            <span class="text-[10px] text-txtMuted">Ҳафта ${w / 7 + 1}</span>
+            ${weekCount > 0 ? `
+              <div class="font-mono tabular-nums leading-tight">
+                <span class="text-xs font-semibold block ${wWin ? 'text-emerald' : 'text-crimson'}">${(wWin ? '+$' : '-$') + Math.abs(weekPnl).toFixed(0)}</span>
+                <span class="text-[10px] text-txtSecondary">${weekCount} савдо</span>
+              </div>` : `<span class="font-mono text-[11px] text-txtMuted">—</span>`}
+          </div>`;
+
+        deskHtml += `<div class="grid grid-cols-8 gap-2">${dayCellsHtml}${weekCellHtml}</div>`;
+      }
+      document.getElementById('calendar-desktop-grid').innerHTML = deskHtml;
+
+      // Mobile 7-col compact grid
+      document.getElementById('calendar-mobile-grid').innerHTML = cells.map(dayNum => {
+        if (!dayNum) return `<div class="h-12 rounded-lg bg-canvas/30"></div>`;
+        const info = dayMap.get(dayNum);
+        const isSel = dayNum === selectedMobileDay;
+        if (!info) {
+          return `<button type="button" onclick="selectMobileCalendarDay(${dayNum})" class="h-12 rounded-lg border ${isSel ? 'border-emerald bg-elevated/60' : 'border-hairline bg-canvas'} flex flex-col items-center justify-center cursor-pointer">
+            <span class="font-mono text-[11px] text-txtMuted">${dayNum}</span>
+          </button>`;
+        }
+        const win = info.pnl >= 0;
+        return `
+          <button type="button" onclick="selectMobileCalendarDay(${dayNum})" class="h-12 rounded-lg border ${isSel ? 'border-emerald bg-elevated/75' : 'border-hairline bg-canvas'} relative overflow-hidden flex flex-col items-center justify-center gap-0.5 cursor-pointer">
+            <div class="flex items-center gap-1">
+              <span class="font-mono text-[11px] font-medium text-txtPrimary">${dayNum}</span>
+              ${info.locked ? '<span class="w-1 h-1 rounded-full bg-txtMuted"></span>' : ''}
+            </div>
+            <span class="font-mono text-[9px] font-semibold tabular-nums ${win ? 'text-emerald' : 'text-crimson'}">${(win ? '+' : '-') + Math.abs(info.pnl).toFixed(0)}</span>
+            <div class="absolute bottom-0 left-0 right-0 h-[2px] ${win ? 'bg-emerald' : 'bg-crimson'}"></div>
+          </button>`;
+      }).join('');
+
+      renderMobileDayDetail(dayMap, cells);
+      lucide.createIcons();
+    }
+
+    function selectMobileCalendarDay(dayNum) {
+      selectedMobileDay = dayNum;
+      renderCalendar();
+    }
+
+    function renderMobileDayDetail(dayMap, cells) {
+      const box = document.getElementById('calendar-mobile-detail');
+      const info = dayMap.get(selectedMobileDay);
+
+      const idx = cells.indexOf(selectedMobileDay);
+      const weekStart = idx >= 0 ? Math.floor(idx / 7) * 7 : 0;
+      let weekPnl = 0;
+      cells.slice(weekStart, weekStart + 7).forEach(d => { if (d && dayMap.has(d)) weekPnl += dayMap.get(d).pnl; });
+
+      const header = `
+        <div class="flex items-center justify-between pb-2.5 border-b border-hairline">
+          <div>
+            <span class="text-xs font-semibold text-txtPrimary block">${selectedMobileDay} ${MONTHS_SHORT_TG[calMonth]} ${calYear}</span>
+            <span class="text-[10px] text-txtSecondary">${info ? `${info.rr >= 0 ? '+' : ''}${info.rr.toFixed(1)}R` : 'Тафсилоти рӯз'}</span>
+          </div>
+          <div class="text-right font-mono tabular-nums">
+            <span class="text-[10px] text-txtMuted block">Ҳафта</span>
+            <span class="text-xs font-semibold ${weekPnl >= 0 ? 'text-emerald' : 'text-crimson'}">${(weekPnl >= 0 ? '+$' : '-$') + Math.abs(weekPnl).toFixed(0)}</span>
+          </div>
+        </div>`;
+
+      if (!info) {
+        box.innerHTML = `${header}<div class="py-3 text-center text-xs text-txtMuted">Дар ин рӯз савдо сабт нашудааст</div>`;
+        return;
+      }
+
+      const rows = info.items.map(t => {
+        const win = t.pnl >= 0;
+        return `
+          <div onclick="openTradeFromCalendar('${t.id}')" class="flex items-center justify-between p-2.5 rounded-lg border border-hairline bg-canvas hover:border-hairlineFocus cursor-pointer transition-colors">
+            <div class="flex items-center gap-2.5">
+              <span class="font-mono text-[11px] font-semibold ${t.side === 'BUY' ? 'text-emerald' : 'text-crimson'}">${t.side}</span>
+              <span class="font-mono text-[11px] text-txtSecondary">${t.time}</span>
+              <span class="text-[11px] text-txtSecondary">${escapeHtml(t.psychology || '')}</span>
+            </div>
+            <span class="font-mono text-xs font-semibold tabular-nums ${win ? 'text-emerald' : 'text-crimson'}">${(win ? '+$' : '-$') + Math.abs(t.pnl).toFixed(2)}</span>
+          </div>`;
+      }).join('');
+
+      box.innerHTML = `${header}<div class="flex flex-col gap-2">${rows}</div>`;
+    }
+
+    function openTradeFromCalendar(id) {
+      switchView('journal');
+      selectTrade(id);
+    }
+
+    // =========================================================================
+    // VIEW 4: ULTRA-TRANSPARENT AI CHAT (UNIFIED DRAWER, NO ACCOUNT ICON)
+    // =========================================================================
+    function syncAIDrawerToggleIcon() {
+      const btn = document.getElementById('ai-drawer-toggle-btn');
+      if (btn) btn.classList.toggle('sidebar-icon-open', isAIDrawerOpen);
+    }
+
+    function setAIDrawerState(open, duration = 240) {
+      const dr = document.getElementById('ai-drawer');
+      const bd = document.getElementById('ai-drawer-backdrop');
+      isAIDrawerOpen = open;
+      dr.style.transition = `transform ${duration}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+      bd.style.transition = `opacity ${duration}ms ease`;
+      if (open) {
+        bd.classList.remove('hidden');
+        requestAnimationFrame(() => {
+          dr.style.transform = 'translate3d(0px, 0, 0)';
+          bd.style.opacity = '0.65';
+        });
+        renderAISessionsList(document.getElementById('ai-history-search').value);
+        pushHistoryState('ai-drawer');
+      } else {
+        dr.style.transform = `translate3d(-${DRAWER_WIDTH}px, 0, 0)`;
+        bd.style.opacity = '0';
+        setTimeout(() => { if (!isAIDrawerOpen) bd.classList.add('hidden'); }, duration);
+      }
+      syncAIDrawerToggleIcon();
+    }
+
+    function toggleAIDrawer() { setAIDrawerState(!isAIDrawerOpen, 240); }
+    function closeAIDrawer() { setAIDrawerState(false, 220); }
+
+    function toggleAIFilterPanel() { document.getElementById('ai-filter-panel').classList.toggle('hidden'); }
+
+    function setAICategoryFilter(cat) {
+      aiCategoryFilter = cat;
+      ['all', 'Таҳлил', 'Равонӣ', 'Стратегия'].forEach(c => {
+        const btn = document.getElementById(`aif-${c}`);
+        if (!btn) return;
+        btn.className = c === cat
+          ? 'px-2 py-0.5 rounded-md border border-emerald text-emerald bg-emerald/10 text-[11px] cursor-pointer'
+          : 'px-2 py-0.5 rounded-md border border-hairline text-txtSecondary hover:text-txtPrimary text-[11px] cursor-pointer';
+      });
+      document.getElementById('ai-filter-dot').classList.toggle('hidden', cat === 'all');
+      renderAISessionsList(document.getElementById('ai-history-search').value);
+    }
+
+    function createNewAISession() {
+      if (isAIStreaming) stopAIStreaming();
+      const s = { id: 'ai-' + Date.now(), title: 'Чати нав', dateGroup: '30 НОЯ 2026', category: 'Таҳлил', messages: [] };
+      aiSessions.unshift(s);
+      activeAISessionId = s.id;
+      persistAISessions();
+      closeAIDrawer();
+      renderAISessionsList();
+      renderAIMessages();
+    }
+
+    function selectAISession(id) {
+      if (isAIStreaming) stopAIStreaming();
+      activeAISessionId = id;
+      closeAIDrawer();
+      renderAISessionsList();
+      renderAIMessages();
+    }
+
+    function deleteAISession(id, e) {
+      e.stopPropagation();
+      aiSessions = aiSessions.filter(s => s.id !== id);
+      if (!aiSessions.length) {
+        aiSessions.push({ id: 'ai-' + Date.now(), title: 'Чати нав', dateGroup: '30 НОЯ 2026', category: 'Таҳлил', messages: [] });
+      }
+      if (activeAISessionId === id) activeAISessionId = aiSessions[0].id;
+      persistAISessions();
+      renderAISessionsList(document.getElementById('ai-history-search').value);
+      renderAIMessages();
+    }
+
+    function useQuickPrompt(text) {
+      document.getElementById('ai-input').value = text;
+      sendAIMessage();
+    }
+
+    function renderAISessionsList(query = '') {
+      const list = document.getElementById('ai-sessions-list');
+      if (!list) return;
+      const q = (query || '').trim().toLowerCase();
+      const filtered = aiSessions.filter(s => {
+        if (aiCategoryFilter !== 'all' && s.category !== aiCategoryFilter) return false;
+        if (!q) return true;
+        return s.title.toLowerCase().includes(q) || s.messages.some(m => (m.text || '').toLowerCase().includes(q));
+      });
+
+      if (!filtered.length) {
+        list.innerHTML = `<div class="p-6 text-center text-xs text-txtMuted">Чат ёфт нашуд</div>`;
+        return;
+      }
+
+      const groups = new Map();
+      filtered.forEach(s => {
+        const g = s.dateGroup || '30 НОЯ 2026';
+        if (!groups.has(g)) groups.set(g, []);
+        groups.get(g).push(s);
+      });
+
+      let html = '';
+      groups.forEach((items, label) => {
+        html += `<div class="px-4 py-2 bg-canvas border-b border-hairline text-[10px] font-mono tracking-wide text-txtMuted">${label}</div>`;
+        html += items.map(s => {
+          const active = s.id === activeAISessionId;
+          return `
+            <div onclick="selectAISession('${s.id}')" class="group px-4 py-3 border-b border-hairline cursor-pointer transition-colors relative flex items-center justify-between gap-2 ${active ? 'bg-elevated/75' : 'hover:bg-elevated/35'}">
+              ${active ? '<div class="absolute left-0 top-0 bottom-0 w-[2px] bg-emerald"></div>' : ''}
+              <span class="text-xs truncate ${active ? 'text-txtPrimary font-medium' : 'text-txtSecondary'}">${escapeHtml(s.title)}</span>
+              <button onclick="deleteAISession('${s.id}', event)" title="Нест кардан" class="${active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} text-txtMuted hover:text-crimson p-0.5 transition-opacity cursor-pointer shrink-0">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+              </button>
+            </div>`;
+        }).join('');
+      });
+
+      list.innerHTML = html;
+      lucide.createIcons();
+    }
+
+    function renderAIMessages() {
+      const session = aiSessions.find(s => s.id === activeAISessionId);
+      const emptyEl = document.getElementById('ai-empty-state');
+      const streamEl = document.getElementById('ai-messages-stream');
+      const titleEl = document.getElementById('ai-top-title');
+      if (!session) return;
+
+      titleEl.textContent = session.messages.length ? session.title : '';
+
+      if (session.messages.length === 0) {
+        emptyEl.classList.remove('hidden');
+        streamEl.classList.add('hidden'); streamEl.classList.remove('flex');
+      } else {
+        emptyEl.classList.add('hidden');
+        streamEl.classList.remove('hidden'); streamEl.classList.add('flex');
+
+        streamEl.innerHTML = session.messages.map((msg, idx) => {
+          const attHtml = (msg.attachments && msg.attachments.length)
+            ? `<div class="flex flex-wrap gap-2 mb-2">` + msg.attachments.map(att =>
+                att.isImage && att.preview
+                  ? `<img src="${att.preview}" onclick="openLightbox('${att.preview}')" class="max-h-36 rounded-lg border border-hairline object-cover cursor-pointer" />`
+                  : `<div class="flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-hairline bg-canvas text-[11px] font-mono text-txtSecondary"><i data-lucide="file-text" class="w-3.5 h-3.5 text-emerald stroke-[1.5]"></i><span class="truncate max-w-[140px]">${escapeHtml(att.name)}</span></div>`
+              ).join('') + `</div>`
+            : '';
+
+          if (msg.role === 'user') {
+            return `<div class="flex justify-end"><div class="max-w-[85%] rounded-xl border border-hairline bg-surface px-4 py-2.5 text-sm text-txtPrimary leading-relaxed">${attHtml}<div class="whitespace-pre-line">${escapeHtml(msg.text)}</div></div></div>`;
+          }
+
+          const statsPills = (msg.stats && msg.stats.length)
+            ? `<div class="flex flex-wrap items-center gap-1.5 mt-3">` + msg.stats.map(st =>
+                `<span class="px-2 py-0.5 rounded-md border border-hairline bg-surface font-mono text-[11px] tabular-nums"><span class="text-txtSecondary mr-1.5">${escapeHtml(st.label)}</span><span class="${st.pos ? 'text-emerald' : 'text-crimson'} font-semibold">${escapeHtml(st.val)}</span></span>`
+              ).join('') + `</div>`
+            : '';
+
+          return `
+            <div class="w-full text-[14px] text-txtPrimary/95 leading-relaxed">
+              <div id="ai-msg-text-${idx}" class="whitespace-pre-line">${escapeHtml(msg.text)}</div>
+              ${statsPills}
+              <div class="mt-2 flex items-center">
+                <button onclick="copyAIMessage(${idx})" title="Нусхабардорӣ" class="text-txtMuted hover:text-emerald p-1 transition-colors cursor-pointer">
+                  <i data-lucide="copy" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+                </button>
+              </div>
+            </div>`;
+        }).join('');
+      }
+      lucide.createIcons();
+      const sc = document.getElementById('ai-scroll-container');
+      sc.scrollTop = sc.scrollHeight;
+    }
+
+    function copyAIMessage(msgIdx) {
+      const session = aiSessions.find(s => s.id === activeAISessionId);
+      if (!session || !session.messages[msgIdx]) return;
+      const ta = document.createElement('textarea');
+      ta.value = session.messages[msgIdx].text;
+      ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); showToast('Нусхабардорӣ шуд'); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+
+    function handleAIFileSelect(event) {
+      const files = Array.from(event.target.files || []);
+      files.forEach(file => {
+        const isImage = file.type.startsWith('image/');
+        if (isImage) {
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            pendingAttachments.push({ name: file.name, isImage: true, preview: e.target.result });
+            renderPendingAttachments();
+          };
+          reader.readAsDataURL(file);
+        } else {
+          pendingAttachments.push({ name: file.name, isImage: false, preview: null });
+          renderPendingAttachments();
+        }
+      });
+      event.target.value = '';
+    }
+
+    function renderPendingAttachments() {
+      const box = document.getElementById('ai-attachments-preview');
+      if (!pendingAttachments.length) {
+        box.classList.add('hidden'); box.classList.remove('flex'); box.innerHTML = '';
+        return;
+      }
+      box.classList.remove('hidden'); box.classList.add('flex');
+      box.innerHTML = pendingAttachments.map((att, idx) => `
+        <div class="relative flex items-center gap-1.5 px-2 py-1 rounded-lg border border-hairline bg-canvas text-[11px] font-mono text-txtSecondary">
+          ${att.isImage && att.preview
+            ? `<img src="${att.preview}" class="w-6 h-6 rounded object-cover border border-hairline" />`
+            : `<i data-lucide="file-text" class="w-3.5 h-3.5 text-emerald stroke-[1.5]"></i>`}
+          <span class="truncate max-w-[110px]">${escapeHtml(att.name)}</span>
+          <button type="button" onclick="removePendingAttachment(${idx})" class="text-txtMuted hover:text-crimson ml-0.5 cursor-pointer">
+            <i data-lucide="x" class="w-3 h-3 stroke-[1.75]"></i>
+          </button>
+        </div>`).join('');
+      lucide.createIcons();
+    }
+
+    function removePendingAttachment(idx) {
+      pendingAttachments.splice(idx, 1);
+      renderPendingAttachments();
+    }
+
+    function autoResizeAIInput(el) {
+      el.style.height = 'auto';
+      el.style.height = Math.min(el.scrollHeight, 128) + 'px';
+    }
+
+    function handleAIKeydown(e) {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        handleAISendOrStop();
+      }
+    }
+
+    function handleAISendOrStop() {
+      if (isAIStreaming) stopAIStreaming();
+      else sendAIMessage();
+    }
+
+    function stopAIStreaming() {
+      if (aiStreamInterval) { clearInterval(aiStreamInterval); aiStreamInterval = null; }
+      isAIStreaming = false;
+      const icon = document.getElementById('ai-send-icon');
+      if (icon) icon.setAttribute('data-lucide', 'arrow-up');
+      persistAISessions();
+      lucide.createIcons();
+    }
+
+    function generateSmartAIResponse(query) {
+      const q = (query || '').toLowerCase();
+      const list = getPairTrades(activePair);
+      const total = list.length;
+      if (!total) {
+        return {
+          text: `Барои ${activePair} ҳоло ягон сабт мавҷуд нест. Аввал чанд савдо илова кунед, то таҳлили дақиқи оморӣ анҷом диҳам.`,
+          stats: [{ label: activePair, val: '0 савдо', pos: true }]
+        };
+      }
+
+      const wins = list.filter(t => t.pnl > 0);
+      const losses = list.filter(t => t.pnl < 0);
+      const net = list.reduce((s, t) => s + t.pnl, 0);
+      const wr = Math.round((wins.length / total) * 100);
+      const avgDisc = Math.round(list.reduce((s, t) => s + getTradeDisciplinePct(t), 0) / total);
+
+      // Session stats
+      const sessMap = { 'Осиё': 0, 'Лондон': 0, 'Ню-Йорк': 0 };
+      list.forEach(t => { sessMap[getTradeSession(t.time)] += t.pnl; });
+      const bestSess = Object.entries(sessMap).sort((a, b) => b[1] - a[1])[0];
+      const worstSess = Object.entries(sessMap).sort((a, b) => a[1] - b[1])[0];
+
+      if (q.includes('хатог') || q.includes('зарар') || q.includes('минус') || q.includes('fomo')) {
+        const badDisc = losses.filter(t => getTradeDisciplinePct(t) < 100).length;
+        const mainMood = losses.length ? (losses[0].psychology || 'Шитобкор') : '—';
+        return {
+          text: `Таҳлили хатогиҳои ${activePair}:\nАз ${losses.length} савдои зараровар, дар ${badDisc} ҳолат қоидаҳои интизом пурра риоя нашудаанд. Ҳолати равонии бештар такроршаванда ҳангоми зарар — «${mainMood}».\n\nТавсия: Аз савдо дар сессияи ${worstSess[0]} худдорӣ кунед ва пеш аз воридшавӣ ҳатман чек-листи интизомро 100% санҷед.`,
+          stats: [
+            { label: 'Зарарҳо', val: `${losses.length}`, pos: false },
+            { label: worstSess[0], val: `${worstSess[1] >= 0 ? '+$' : '-$'}${Math.abs(worstSess[1]).toFixed(0)}`, pos: worstSess[1] >= 0 },
+            { label: 'Интизом', val: `${avgDisc}%`, pos: avgDisc >= 75 }
+          ]
+        };
+      }
+
+      if (q.includes('сессия') || q.includes('вақт') || q.includes('лондон') || q.includes('осиё')) {
+        return {
+          text: `Натиҷаи сессияҳои ${activePair}:\nБеҳтарин сессияи шумо «${bestSess[0]}» бо натиҷаи ${bestSess[1] >= 0 ? '+$' : '-$'}${Math.abs(bestSess[1]).toFixed(0)} мебошад. Сессияи нисбатан заиф — «${worstSess[0]}» (${worstSess[1] >= 0 ? '+$' : '-$'}${Math.abs(worstSess[1]).toFixed(0)}).\n\nТамаркуз ба сессияи ${bestSess[0]} фоидаи софи шуморо устувортар мекунад.`,
+          stats: [
+            { label: 'Осиё', val: `${sessMap['Осиё'] >= 0 ? '+$' : '-$'}${Math.abs(sessMap['Осиё']).toFixed(0)}`, pos: sessMap['Осиё'] >= 0 },
+            { label: 'Лондон', val: `${sessMap['Лондон'] >= 0 ? '+$' : '-$'}${Math.abs(sessMap['Лондон']).toFixed(0)}`, pos: sessMap['Лондон'] >= 0 },
+            { label: 'Ню-Йорк', val: `${sessMap['Ню-Йорк'] >= 0 ? '+$' : '-$'}${Math.abs(sessMap['Ню-Йорк']).toFixed(0)}`, pos: sessMap['Ню-Йорк'] >= 0 }
+          ]
+        };
+      }
+
+      return {
+        text: `Ҳисоботи мухтасари ${activePair}:\nШумо ${total} савдо анҷом додед (${wins.length} фоида / ${losses.length} зарар). Фоидаи соф ${net >= 0 ? '+$' : '-$'}${Math.abs(net).toFixed(2)} ва Win Rate баробар ба ${wr}% аст.\n\nИнтизоми миёна ${avgDisc}% буда, беҳтарин натиҷа дар сессияи «${bestSess[0]}» ба қайд гирифта шудааст.`,
+        stats: [
+          { label: 'Net PnL', val: `${net >= 0 ? '+$' : '-$'}${Math.abs(net).toFixed(0)}`, pos: net >= 0 },
+          { label: 'Win Rate', val: `${wr}%`, pos: wr >= 50 },
+          { label: 'Интизом', val: `${avgDisc}%`, pos: avgDisc >= 75 }
+        ]
+      };
+    }
+
+    function sendAIMessage() {
+      const input = document.getElementById('ai-input');
+      const text = input.value.trim();
+      if (!text && !pendingAttachments.length) return;
+
+      const session = aiSessions.find(s => s.id === activeAISessionId);
+      if (!session) return;
+
+      if (session.messages.length === 0) {
+        session.title = text ? (text.length > 28 ? text.slice(0, 28) + '…' : text) : 'Таҳлили файл';
+      }
+
+      session.messages.push({ role: 'user', text: text || 'Файл фиристода шуд', attachments: [...pendingAttachments] });
+      input.value = '';
+      input.style.height = 'auto';
+      pendingAttachments = [];
+      renderPendingAttachments();
+
+      const resp = generateSmartAIResponse(text);
+      const aiMsgObj = { role: 'assistant', text: '', stats: resp.stats, attachments: [] };
+      session.messages.push(aiMsgObj);
+      const msgIdx = session.messages.length - 1;
+
+      renderAISessionsList();
+      renderAIMessages();
+
+      // Typewriter streaming with Stop button
+      isAIStreaming = true;
+      const sendIcon = document.getElementById('ai-send-icon');
+      if (sendIcon) sendIcon.setAttribute('data-lucide', 'square');
+      lucide.createIcons();
+
+      let pos = 0;
+      const fullText = resp.text;
+      const sc = document.getElementById('ai-scroll-container');
+      aiStreamInterval = setInterval(() => {
+        pos += 3;
+        aiMsgObj.text = fullText.slice(0, pos);
+        const targetEl = document.getElementById(`ai-msg-text-${msgIdx}`);
+        if (targetEl) targetEl.textContent = aiMsgObj.text;
+        sc.scrollTop = sc.scrollHeight;
+        if (pos >= fullText.length) {
+          aiMsgObj.text = fullText;
+          stopAIStreaming();
+        }
+      }, 18);
+    }
+
+    // =========================================================================
+    // MODAL 1: NEW TRADE (+)
+    // =========================================================================
+    function openNewTradeModal() {
+      const cfg = getPairCfg(activePair);
+      document.getElementById('m-pair-badge').textContent = activePair;
+      document.getElementById('m-entry').value = cfg.defaultEntry.toFixed(cfg.decimals);
+      document.getElementById('m-exit').value = cfg.defaultExit.toFixed(cfg.decimals);
+      document.getElementById('m-sl').value = cfg.defaultSL.toFixed(cfg.decimals);
+      document.getElementById('m-tp').value = cfg.defaultTP.toFixed(cfg.decimals);
+      document.getElementById('m-lots').value = cfg.defaultLot.toFixed(2);
+      document.getElementById('m-leverage').value = String(settings.defaultLeverage || 500);
+      const now = new Date();
+      document.getElementById('m-time').value = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      document.getElementById('m-note').value = '';
+
+      modalSide = 'BUY';
+      modalPsych = psychologyOptions[0] || 'Ором';
+      modalTags = [tagOptions[0] || '#SMC'];
+      modalRules = [...ruleOptions];
+      modalScreenshots = [];
+
+      setModalSide('BUY');
+      renderModalHorizontalRows();
+      renderModalShots();
+      updateModalPreview();
+
+      isNewTradeModalOpen = true;
+      const modal = document.getElementById('new-trade-modal');
+      modal.classList.remove('hidden'); modal.classList.add('flex');
+      pushHistoryState('modal-new');
+      lucide.createIcons();
+    }
+
+    function closeNewTradeModal() {
+      isNewTradeModalOpen = false;
+      const modal = document.getElementById('new-trade-modal');
+      modal.classList.add('hidden'); modal.classList.remove('flex');
+    }
+
+    function setModalSide(side) {
+      modalSide = side;
+      document.getElementById('m-btn-buy').className = side === 'BUY'
+        ? 'py-2 rounded-lg font-mono font-semibold text-xs border border-emerald bg-emerald/15 text-emerald transition-colors cursor-pointer'
+        : 'py-2 rounded-lg font-mono font-semibold text-xs border border-hairline bg-canvas text-txtSecondary hover:text-txtPrimary transition-colors cursor-pointer';
+      document.getElementById('m-btn-sell').className = side === 'SELL'
+        ? 'py-2 rounded-lg font-mono font-semibold text-xs border border-crimson bg-crimson/15 text-crimson transition-colors cursor-pointer'
+        : 'py-2 rounded-lg font-mono font-semibold text-xs border border-hairline bg-canvas text-txtSecondary hover:text-txtPrimary transition-colors cursor-pointer';
+      updateModalPreview();
+    }
+
+    function updateModalPreview() {
+      const cfg = getPairCfg(activePair);
+      const entry = parseFloat(document.getElementById('m-entry').value) || 0;
+      const exit = parseFloat(document.getElementById('m-exit').value) || 0;
+      const sl = parseFloat(document.getElementById('m-sl').value) || 0;
+      const lots = parseFloat(document.getElementById('m-lots').value) || 0;
+      const lev = parseFloat(document.getElementById('m-leverage').value) || 500;
+
+      const diff = modalSide === 'BUY' ? (exit - entry) : (entry - exit);
+      const pnl = diff * lots * cfg.contractSize;
+      const risk = Math.abs(entry - sl);
+      const rr = risk > 0 ? diff / risk : 0;
+      const margin = (entry * lots * cfg.contractSize) / lev;
+
+      document.getElementById('m-preview-margin').textContent = `$${margin.toFixed(2)}`;
+      const rrEl = document.getElementById('m-preview-rr');
+      rrEl.textContent = `${rr >= 0 ? '+' : ''}${rr.toFixed(1)}R`;
+      rrEl.className = `font-medium ${rr >= 0 ? 'text-emerald' : 'text-crimson'}`;
+
+      const pnlEl = document.getElementById('m-preview-pnl');
+      pnlEl.textContent = `${pnl >= 0 ? '+$' : '-$'}${Math.abs(pnl).toFixed(2)}`;
+      pnlEl.className = `font-semibold ${pnl >= 0 ? 'text-emerald' : 'text-crimson'}`;
+    }
+
+    function renderModalHorizontalRows() {
+      const tagChips = tagOptions.map(tag => {
+        const active = modalTags.includes(tag);
+        return `<button type="button" onclick="toggleModalTag('${tag.replace(/'/g, "\\'")}')" class="shrink-0 px-2.5 py-1 rounded-md font-mono text-[11px] border transition-colors cursor-pointer ${active ? 'border-emerald bg-emerald/10 text-emerald' : 'border-hairline bg-canvas text-txtSecondary hover:text-txtPrimary'}">${escapeHtml(tag)}</button>`;
+      }).join('');
+      document.getElementById('m-tag-row').outerHTML = buildHorizontalStripHTML('m-tag-row', tagChips, 'tag', 'modal');
+
+      const psychChips = psychologyOptions.map(opt => {
+        const active = modalPsych === opt;
+        return `<button type="button" onclick="setModalPsych('${opt.replace(/'/g, "\\'")}')" class="shrink-0 px-2.5 py-1 rounded-md text-[11px] border transition-colors cursor-pointer ${active ? 'border-emerald bg-emerald/10 text-emerald font-medium' : 'border-hairline bg-canvas text-txtSecondary hover:text-txtPrimary'}">${escapeHtml(opt)}</button>`;
+      }).join('');
+      document.getElementById('m-psych-row').outerHTML = buildHorizontalStripHTML('m-psych-row', psychChips, 'psych', 'modal');
+
+      const ruleChips = ruleOptions.map(rule => {
+        const active = modalRules.includes(rule);
+        return `<button type="button" onclick="toggleModalRule('${rule.replace(/'/g, "\\'")}')" class="shrink-0 px-2.5 py-1 rounded-md text-[11px] border flex items-center gap-1.5 transition-colors cursor-pointer ${active ? 'border-emerald bg-emerald/10 text-emerald' : 'border-hairline bg-canvas text-txtSecondary hover:text-txtPrimary'}"><i data-lucide="${active ? 'check' : 'circle'}" class="w-3 h-3 stroke-[1.75]"></i><span>${escapeHtml(rule)}</span></button>`;
+      }).join('');
+      document.getElementById('m-rule-row').outerHTML = buildHorizontalStripHTML('m-rule-row', ruleChips, 'rule', 'modal');
+      lucide.createIcons();
+    }
+
+    function toggleModalTag(tag) {
+      modalTags = modalTags.includes(tag) ? modalTags.filter(t => t !== tag) : [...modalTags, tag];
+      renderModalHorizontalRows();
+    }
+    function setModalPsych(p) { modalPsych = p; renderModalHorizontalRows(); }
+    function toggleModalRule(r) {
+      modalRules = modalRules.includes(r) ? modalRules.filter(x => x !== r) : [...modalRules, r];
+      renderModalHorizontalRows();
+    }
+
+    function handleModalScreenshotUpload(event) {
+      const file = (event.target.files || [])[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        modalScreenshots.push(e.target.result);
+        renderModalShots();
+      };
+      reader.readAsDataURL(file);
+      event.target.value = '';
+    }
+
+    function renderModalShots() {
+      const box = document.getElementById('m-shots-preview');
+      box.innerHTML = modalScreenshots.map((src, idx) => `
+        <div class="relative">
+          <img src="${src}" class="w-12 h-10 rounded-lg border border-hairline object-cover" />
+          <button type="button" onclick="removeModalShot(${idx})" class="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-surface border border-hairline text-txtSecondary hover:text-crimson flex items-center justify-center cursor-pointer">
+            <i data-lucide="x" class="w-2.5 h-2.5 stroke-[2]"></i>
+          </button>
+        </div>`).join('');
+      lucide.createIcons();
+    }
+
+    function removeModalShot(idx) {
+      modalScreenshots.splice(idx, 1);
+      renderModalShots();
+    }
+
+    function handleAddTodayTrade(e) {
+      e.preventDefault();
+      const cfg = getPairCfg(activePair);
+      const entry = parseFloat(document.getElementById('m-entry').value);
+      const exit = parseFloat(document.getElementById('m-exit').value);
+      const sl = parseFloat(document.getElementById('m-sl').value);
+      const tp = parseFloat(document.getElementById('m-tp').value);
+      const lots = parseFloat(document.getElementById('m-lots').value);
+      const leverage = parseInt(document.getElementById('m-leverage').value, 10) || 500;
+      const time = document.getElementById('m-time').value || '12:00';
+      const note = document.getElementById('m-note').value.trim();
+
+      const diff = modalSide === 'BUY' ? (exit - entry) : (entry - exit);
+      const pnl = Number((diff * lots * cfg.contractSize).toFixed(2));
+      const risk = Math.abs(entry - sl);
+      const rr = risk > 0 ? Number((diff / risk).toFixed(1)) : 0;
+
+      const newTrade = {
+        id: 'tr-' + Date.now(),
+        pair: activePair,
+        dateISO: TODAY_ISO,
+        dateLabel: '30 Ноя',
+        time,
+        side: modalSide,
+        lots,
+        leverage,
+        entry,
+        exit,
+        sl,
+        tp,
+        pnl,
+        rr,
+        note,
+        psychology: modalPsych,
+        tags: [...modalTags],
+        checklist: [...modalRules],
+        screenshots: [...modalScreenshots],
+        locked: false,
+        entryIdx: 24,
+        exitIdx: 48
+      };
+
+      trades.unshift(newTrade);
+      persistTrades();
+      closeNewTradeModal();
+      setActivePair(activePair);
+      selectTrade(newTrade.id);
+      showToast('Сабти нав илова шуд');
+    }
+
+    // =========================================================================
+    // MODAL 2: SETTINGS (Танзимот) & EXPORT / IMPORT
+    // =========================================================================
+    function openSettingsModal() {
+      document.getElementById('set-initial-balance').value = settings.initialBalance;
+      document.getElementById('set-daily-limit').value = settings.dailyLossLimitPct;
+      document.getElementById('set-default-leverage').value = String(settings.defaultLeverage || 500);
+      isSettingsModalOpen = true;
+      const m = document.getElementById('settings-modal');
+      m.classList.remove('hidden'); m.classList.add('flex');
+      pushHistoryState('modal-settings');
+      lucide.createIcons();
+    }
+
+    function closeSettingsModal() {
+      isSettingsModalOpen = false;
+      const m = document.getElementById('settings-modal');
+      m.classList.add('hidden'); m.classList.remove('flex');
+    }
+
+    function saveSettings() {
+      settings.initialBalance = Math.max(100, parseFloat(document.getElementById('set-initial-balance').value) || 10000);
+      settings.dailyLossLimitPct = Math.max(0.5, parseFloat(document.getElementById('set-daily-limit').value) || 3.0);
+      settings.defaultLeverage = parseInt(document.getElementById('set-default-leverage').value, 10) || 500;
+      persistSettings();
+      closeSettingsModal();
+      if (activeView === 'dashboard') renderDashboard();
+      showToast('Танзимот сабт шуд');
+    }
+
+    function downloadFile(content, filename, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function exportDataJSON() {
+      const payload = { settings, trades, psychologyOptions, tagOptions, ruleOptions };
+      downloadFile(JSON.stringify(payload, null, 2), `journal_backup_${TODAY_ISO}.json`, 'application/json');
+      showToast('JSON экспорт шуд');
+    }
+
+    function exportDataCSV() {
+      const headers = ['ID', 'Pair', 'Date', 'Time', 'Side', 'Lots', 'Leverage', 'Entry', 'Exit', 'SL', 'TP', 'PnL', 'RR', 'Psychology', 'Tags', 'Note'];
+      const rows = trades.map(t => [
+        t.id, t.pair, t.dateISO, t.time, t.side, t.lots, t.leverage || 500, t.entry, t.exit, t.sl, t.tp, t.pnl, t.rr,
+        `"${(t.psychology || '').replace(/"/g, '""')}"`,
+        `"${(t.tags || []).join(' ').replace(/"/g, '""')}"`,
+        `"${(t.note || '').replace(/"/g, '""')}"`
+      ].join(','));
+      downloadFile([headers.join(','), ...rows].join('\n'), `journal_${TODAY_ISO}.csv`, 'text/csv;charset=utf-8;');
+      showToast('CSV экспорт шуд');
+    }
+
+    function importDataJSON(event) {
+      const file = (event.target.files || [])[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = JSON.parse(e.target.result);
+          if (Array.isArray(data.trades)) trades = data.trades;
+          if (data.settings) settings = { ...settings, ...data.settings };
+          if (Array.isArray(data.psychologyOptions)) psychologyOptions = data.psychologyOptions;
+          if (Array.isArray(data.tagOptions)) tagOptions = data.tagOptions;
+          if (Array.isArray(data.ruleOptions)) ruleOptions = data.ruleOptions;
+          persistTrades(); persistSettings(); persistOptions();
+          closeSettingsModal();
+          setActivePair(activePair);
+          showToast('Маълумот ворид шуд');
+        } catch (err) {
+          showToast('Файли JSON нодуруст аст');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    function resetDemoData() {
+      trades = JSON.parse(JSON.stringify(INITIAL_TRADES));
+      aiSessions = JSON.parse(JSON.stringify(INITIAL_AI_SESSIONS));
+      settings = { initialBalance: 10000, dailyLossLimitPct: 3.0, defaultLeverage: 500 };
+      activeAISessionId = aiSessions[0].id;
+      persistTrades(); persistSettings(); persistAISessions();
+      closeSettingsModal();
+      setActivePair('XAUUSD');
+      showToast('Маълумоти аввалия барқарор шуд');
+    }
+
+    // =========================================================================
+    // BOOTSTRAP APPLICATION
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      loadAllData();
+      initLightweightChart();
+      initBackNavigation();
+      new DrawerGestureController();
+      syncResponsiveSidebarLayout();
+      setActivePair('XAUUSD');
+      switchView('journal', false);
+      lucide.createIcons();
+
+      window.addEventListener('resize', () => {
+        syncResponsiveSidebarLayout();
+        if (activeView !== 'ai') updateNavIndicator(activeView);
+        if (activeView === 'dashboard') {
+          const list = getPairTrades(activePair);
+          const chrono = [...list].sort((a, b) => (a.dateISO + a.time).localeCompare(b.dateISO + b.time));
+          drawEquityCurve(chrono, settings.initialBalance || 10000);
+        }
+      });
+    });
+  </script>
+</body>
+</html>

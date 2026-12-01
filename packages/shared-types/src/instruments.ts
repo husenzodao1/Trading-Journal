@@ -1,0 +1,123 @@
+/**
+ * Каталоги асбобҳо: 60 пешфарзи интихобшуда + ҳалкунандаи динамикӣ.
+ * Ҳар рамзе, ки тавассути ҷустуҷӯ ёфт шавад (Bybit Linear ё Yahoo),
+ * ба ҳамин шакл табдил ёфта, дар `instrument_catalog` сабт мешавад.
+ */
+export type AssetClass = 'crypto_perp' | 'forex' | 'stock' | 'index_future' | 'commodity_future';
+export type Provider = 'bybit_linear' | 'yahoo' | 'mt5';
+
+export interface Instrument {
+  symbol: string;
+  display_name: string;
+  asset_class: AssetClass;
+  provider: Provider;
+  upstream_symbol: string;
+  contract_size: number;
+  decimals: number;
+  is_featured: boolean;
+  sort_order: number;
+}
+
+export type InstrumentCategory = 'featured' | 'crypto' | 'forex' | 'index_metal' | 'stock';
+
+export const CATEGORY_LABELS: Record<InstrumentCategory, string> = {
+  featured: 'Асосӣ',
+  crypto: 'Крипто',
+  forex: 'Форекс',
+  index_metal: 'Индекс ва Металл',
+  stock: 'Стокҳо',
+};
+
+export function categoryOf(ac: AssetClass): Exclude<InstrumentCategory, 'featured'> {
+  switch (ac) {
+    case 'crypto_perp': return 'crypto';
+    case 'forex': return 'forex';
+    case 'stock': return 'stock';
+    default: return 'index_metal';
+  }
+}
+
+const CRYPTO: Array<[string, number]> = [
+  ['BTCUSDT', 1], ['ETHUSDT', 2], ['SOLUSDT', 3], ['XRPUSDT', 4], ['BNBUSDT', 2], ['DOGEUSDT', 5],
+  ['ADAUSDT', 4], ['TRXUSDT', 5], ['AVAXUSDT', 3], ['LINKUSDT', 3], ['TONUSDT', 4], ['SUIUSDT', 4],
+  ['DOTUSDT', 3], ['LTCUSDT', 2], ['BCHUSDT', 2], ['NEARUSDT', 3], ['APTUSDT', 3], ['UNIUSDT', 3],
+  ['ICPUSDT', 3], ['ARBUSDT', 4], ['OPUSDT', 4], ['INJUSDT', 3], ['TIAUSDT', 4], ['ATOMUSDT', 3],
+  ['ETCUSDT', 3], ['FILUSDT', 3], ['RENDERUSDT', 3], ['FETUSDT', 4], ['AAVEUSDT', 2], ['WIFUSDT', 4],
+];
+const FOREX = ['EURUSD', 'GBPUSD', 'USDJPY', 'USDCHF', 'AUDUSD', 'USDCAD', 'NZDUSD', 'EURGBP', 'EURJPY', 'GBPJPY',
+  'EURCHF', 'EURAUD', 'EURCAD', 'EURNZD', 'GBPAUD', 'GBPCAD', 'GBPCHF', 'AUDJPY', 'CADJPY', 'CHFJPY'];
+const OTHER: Array<[string, string, AssetClass, string, number, number]> = [
+  ['XAUUSD', 'Тилло / USD', 'commodity_future', 'GC=F', 100, 2],
+  ['XAGUSD', 'Нуқра / USD', 'commodity_future', 'SI=F', 5000, 3],
+  ['XPTUSD', 'Платина / USD', 'commodity_future', 'PL=F', 100, 2],
+  ['XPDUSD', 'Палладий / USD', 'commodity_future', 'PA=F', 100, 2],
+  ['USOIL', 'Нафти WTI', 'commodity_future', 'CL=F', 1000, 2],
+  ['UKOIL', 'Нафти Brent', 'commodity_future', 'BZ=F', 1000, 2],
+  ['NATGAS', 'Гази табиӣ', 'commodity_future', 'NG=F', 10000, 3],
+  ['US30', 'Dow Jones 30', 'index_future', 'YM=F', 1, 0],
+  ['NAS100', 'Nasdaq 100', 'index_future', 'NQ=F', 1, 2],
+  ['SPX500', 'S&P 500', 'index_future', 'ES=F', 1, 2],
+];
+
+export const FEATURED_INSTRUMENTS: Instrument[] = (() => {
+  const out: Instrument[] = [];
+  let i = 0;
+  for (const [s, d] of CRYPTO) out.push({ symbol: s, display_name: `${s.slice(0, -4)} / USDT Perp`, asset_class: 'crypto_perp', provider: 'bybit_linear', upstream_symbol: s, contract_size: 1, decimals: d, is_featured: true, sort_order: ++i });
+  for (const s of FOREX) out.push({ symbol: s, display_name: `${s.slice(0, 3)} / ${s.slice(3)}`, asset_class: 'forex', provider: 'yahoo', upstream_symbol: `${s}=X`, contract_size: 100000, decimals: s.includes('JPY') ? 3 : 5, is_featured: true, sort_order: ++i });
+  for (const [s, n, ac, u, cs, d] of OTHER) out.push({ symbol: s, display_name: n, asset_class: ac, provider: 'yahoo', upstream_symbol: u, contract_size: cs, decimals: d, is_featured: true, sort_order: ++i });
+  return out;
+})();
+
+export const FEATURED_BY_SYMBOL = new Map(FEATURED_INSTRUMENTS.map((x) => [x.symbol, x]));
+export const FEATURED_BY_UPSTREAM = new Map(FEATURED_INSTRUMENTS.map((x) => [x.upstream_symbol, x]));
+
+/** Bybit `instruments-info` (category=linear) → Instrument */
+export interface BybitLinearInfo {
+  symbol: string; baseCoin: string; quoteCoin: string; status?: string; contractType?: string;
+  priceFilter?: { tickSize?: string };
+}
+export function decimalsFromTick(tick?: string): number {
+  if (!tick) return 2;
+  const n = Number(tick);
+  if (!isFinite(n) || n <= 0) return 2;
+  if (tick.includes('e-')) return Number(tick.split('e-')[1]);
+  const frac = tick.split('.')[1];
+  return frac ? frac.replace(/0+$/, '').length : 0;
+}
+export function instrumentFromBybit(info: BybitLinearInfo): Instrument {
+  const f = FEATURED_BY_SYMBOL.get(info.symbol);
+  if (f) return f;
+  return {
+    symbol: info.symbol,
+    display_name: `${info.baseCoin} / ${info.quoteCoin} Perp`,
+    asset_class: 'crypto_perp', provider: 'bybit_linear', upstream_symbol: info.symbol,
+    contract_size: 1, decimals: decimalsFromTick(info.priceFilter?.tickSize), is_featured: false, sort_order: 1000,
+  };
+}
+
+/** Yahoo Finance search quote → Instrument (spot crypto рад мешавад) */
+export interface YahooQuote { symbol: string; quoteType?: string; shortname?: string; longname?: string; exchange?: string }
+const INDEX_FUTURE_ROOTS = new Set(['ES', 'NQ', 'YM', 'RTY', 'MES', 'MNQ', 'MYM', 'M2K', 'NKD', 'FDAX', 'VX']);
+export function instrumentFromYahoo(q: YahooQuote): Instrument | null {
+  const f = FEATURED_BY_UPSTREAM.get(q.symbol);
+  if (f) return f;
+  const type = (q.quoteType || '').toUpperCase();
+  const name = (q.shortname || q.longname || q.symbol).trim();
+  if (type === 'EQUITY' || type === 'ETF') {
+    return { symbol: q.symbol.toUpperCase(), display_name: name, asset_class: 'stock', provider: 'yahoo', upstream_symbol: q.symbol, contract_size: 1, decimals: 2, is_featured: false, sort_order: 1000 };
+  }
+  if (type === 'CURRENCY') {
+    const s = q.symbol.replace('=X', '').toUpperCase();
+    if (!/^[A-Z]{6}$/.test(s)) return null;
+    return { symbol: s, display_name: `${s.slice(0, 3)} / ${s.slice(3)}`, asset_class: 'forex', provider: 'yahoo', upstream_symbol: q.symbol, contract_size: 100000, decimals: s.includes('JPY') ? 3 : 5, is_featured: false, sort_order: 1000 };
+  }
+  if (type === 'FUTURE') {
+    const root = q.symbol.replace(/=F$/, '').replace(/[A-Z]\d{2}\..*$/, '');
+    const ac: AssetClass = INDEX_FUTURE_ROOTS.has(root) ? 'index_future' : 'commodity_future';
+    return { symbol: q.symbol.toUpperCase(), display_name: name, asset_class: ac, provider: 'yahoo', upstream_symbol: q.symbol, contract_size: 1, decimals: 2, is_featured: false, sort_order: 1000 };
+  }
+  if (type === 'INDEX') {
+    return { symbol: q.symbol.toUpperCase(), display_name: name, asset_class: 'index_future', provider: 'yahoo', upstream_symbol: q.symbol, contract_size: 1, decimals: 2, is_featured: false, sort_order: 1000 };
+  }
+  return null; // CRYPTOCURRENCY (spot), MUTUALFUND ва ғайра — рад
+}
