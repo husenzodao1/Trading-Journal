@@ -37,3 +37,7 @@ services/mt5-sync/.state.json
 # OS
 .DS_Store
 Thumbs.db
+
+# Калиди имзои Android (ҲЕҶ ГОҲ ба git)
+apps/android/keystore.properties
+apps/android/keystore/
