@@ -14,7 +14,7 @@ export function detectAIProvider(key: string): { provider: string; baseUrl: stri
   if (key.startsWith('sk-or-')) return { provider: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'openai/gpt-4.1-mini', embedModel: 'openai/text-embedding-3-small' };
   if (key.startsWith('sk-ant-')) return { provider: 'anthropic', baseUrl: 'https://api.anthropic.com/v1', model: 'claude-sonnet-5-5', embedModel: null };
   // Калидҳои Google AI Studio: «AIza…» (кӯҳна) ва «AQ.…» (нав)
-  if (key.startsWith('AIza') || key.startsWith('AQ.')) return { provider: 'gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.5-flash,gemini-3.6-flash,gemini-3.8-flash,gemini-3.7-flash,gemini-3.5-flash-lite,gemini-flash-latest', embedModel: 'gemini-embedding-001' };
+  if (key.startsWith('AIza') || key.startsWith('AQ.')) return { provider: 'gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.5-flash-lite,gemini-3.5-flash,gemini-3.6-flash,gemini-3.8-flash,gemini-3.1-flash-lite,gemini-flash-latest', embedModel: 'gemini-embedding-001' };
   if (key.startsWith('gsk_')) return { provider: 'groq', baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile', embedModel: null };
   return { provider: 'openai', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4.1-mini', embedModel: 'text-embedding-3-small' };
 }

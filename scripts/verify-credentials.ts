@@ -40,7 +40,7 @@ async function j<T>(url: string, init?: RequestInit): Promise<T> {
 function detect(key: string) {
   if (key.startsWith('sk-or-')) return { p: 'openrouter', base: 'https://openrouter.ai/api/v1', model: 'openai/gpt-4.1-mini' };
   if (key.startsWith('sk-ant-')) return { p: 'anthropic', base: 'https://api.anthropic.com/v1', model: 'claude-sonnet-5-5' };
-  if (key.startsWith('AIza') || key.startsWith('AQ.')) return { p: 'gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.5-flash' };
+  if (key.startsWith('AIza') || key.startsWith('AQ.')) return { p: 'gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.5-flash-lite' };
   if (key.startsWith('gsk_')) return { p: 'groq', base: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile' };
   return { p: 'openai', base: 'https://api.openai.com/v1', model: 'gpt-4.1-mini' };
 }

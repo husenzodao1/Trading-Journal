@@ -8,7 +8,7 @@ import { pingAI } from '@/lib/ai/provider';
 
 export const dynamic = 'force-dynamic';
 export const preferredRegion = 'fra1';
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 const REQUIRED = ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'AI_API_KEY'] as const;
 

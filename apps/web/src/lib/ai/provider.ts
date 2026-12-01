@@ -47,7 +47,7 @@ export async function streamChat(opts: {
     if (opts.tools?.length) { body.tools = opts.tools; body.tool_choice = opts.toolChoice ?? 'auto'; }
     let r: Response;
     try {
-      const timeout = AbortSignal.timeout(45_000);
+      const timeout = AbortSignal.timeout(20_000); // ҷавоб надод → калид/модели навбатӣ
       r = await fetch(`${cfg.baseUrl}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}`, ...cfg.extraHeaders },
