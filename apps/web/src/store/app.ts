@@ -45,7 +45,7 @@ interface State {
   toast: { id: number; msg: string; tone: 'ok' | 'err' } | null;
 
   set: (p: Partial<State>) => void;
-  bootstrap: (userId: string) => Promise<void>;
+  bootstrap: () => Promise<void>;
   showToast: (msg: string, tone?: 'ok' | 'err') => void;
   setActivePair: (symbol: string, inst?: Instrument) => void;
   selectTrade: (id: string | null) => void;
@@ -66,12 +66,12 @@ export const useApp = create<State>((set, get) => ({
 
   set: (p) => set(p),
 
-  bootstrap: async (userId) => {
+  bootstrap: async () => {
     const r = await api<{ profile: Profile; trades: Trade[]; taxonomies: Taxonomy[]; offloaded: Offloaded[] }>('/api/bootstrap');
     let recent: string[] = [];
     try { recent = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]'); } catch { /* */ }
     const pair = r.profile?.default_pair ?? 'XAUUSD';
-    set({ userId, profile: r.profile, trades: r.trades, taxonomies: r.taxonomies, offloaded: r.offloaded, recentSymbols: recent, loaded: true });
+    set({ userId: r.profile?.id ?? null, profile: r.profile, trades: r.trades, taxonomies: r.taxonomies, offloaded: r.offloaded, recentSymbols: recent, loaded: true });
     // Асбобҳои савдошуда, ки дар пешфарзҳо нестанд
     const unknown = [...new Set(r.trades.map((t) => t.pair))].filter((s) => !get().instruments[s]);
     if (unknown.length) {

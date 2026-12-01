@@ -3,6 +3,7 @@
  * Интихобгари универсалии асбоб: холӣ → пинкардашуда/охирин + 60 пешфарз бо табҳо;
  * ≥ 1 ҳарф (220ms debounce) → ҷустуҷӯи зинда дар 300+ фючерсҳои OKX USDT-SWAP ва ҳамаи бозорҳои Yahoo.
  */
+import { t } from '@/lib/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Search, Star, X, Loader2 } from 'lucide-react';
 import { CATEGORY_LABELS, FEATURED_INSTRUMENTS, categoryOf, type Instrument, type InstrumentCategory } from '@tj/shared';
@@ -74,7 +75,7 @@ function SearchPanel({ q, setQ, tab, setTab, results, loading, inputRef, close }
     close();
     if (!inst.is_featured) {
       try { await api('/api/market/instruments/ensure', { method: 'POST', json: inst }); }
-      catch { showToast('Асбоб сабт нашуд', 'err'); return; }
+      catch { showToast(t("Асбоб сабт нашуд"), 'err'); return; }
     }
     track('pair_switch', { pair: inst.symbol, metadata: { from: activePair, asset_class: inst.asset_class } });
     setActivePair(inst.symbol, inst);
@@ -92,7 +93,7 @@ function SearchPanel({ q, setQ, tab, setTab, results, loading, inputRef, close }
         <span className="min-w-0 flex-1 truncate text-[11px] text-txt-secondary">{i.display_name}</span>
         <span className="shrink-0 rounded-pill border border-hairline px-1.5 py-0.5 font-mono text-[9px] text-txt-muted">{CLASS_BADGE[i.asset_class]}</span>
       </button>
-      <button type="button" onClick={() => togglePin(i.symbol)} aria-label="Пин" className={`shrink-0 p-0.5 transition-opacity ${pinned.includes(i.symbol) ? 'text-amber' : 'text-txt-muted opacity-0 group-hover:opacity-100 max-lg:opacity-60'}`}>
+      <button type="button" onClick={() => togglePin(i.symbol)} aria-label={t("Пин")} className={`shrink-0 p-0.5 transition-opacity ${pinned.includes(i.symbol) ? 'text-amber' : 'text-txt-muted opacity-0 group-hover:opacity-100 max-lg:opacity-60'}`}>
         <Star className="h-3.5 w-3.5" strokeWidth={1.5} fill={pinned.includes(i.symbol) ? 'currentColor' : 'none'} />
       </button>
     </div>
@@ -103,10 +104,10 @@ function SearchPanel({ q, setQ, tab, setTab, results, loading, inputRef, close }
       <div className="border-b border-hairline p-2.5">
         <div className="relative flex items-center">
           <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-txt-muted" strokeWidth={1.5} />
-          <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="BTC, NVDA, EURUSD, нефть…" maxLength={40}
+          <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("BTC, NVDA, EURUSD, нефть…")} maxLength={40}
             className="w-full rounded-ctl border border-hairline bg-canvas py-2 pl-8 pr-8 text-xs text-txt-primary placeholder:text-txt-muted" />
           {loading ? <Loader2 className="absolute right-2.5 h-3.5 w-3.5 animate-spin text-txt-muted" />
-            : q && <button type="button" onClick={() => setQ('')} aria-label="Тоза" className="absolute right-2 p-0.5 text-txt-muted hover:text-txt-primary"><X className="h-3 w-3" /></button>}
+            : q && <button type="button" onClick={() => setQ('')} aria-label={t("Тоза")} className="absolute right-2 p-0.5 text-txt-muted hover:text-txt-primary"><X className="h-3 w-3" /></button>}
         </div>
         <div className="no-scrollbar mt-2 flex items-center gap-1 overflow-x-auto" data-h-scroll>
           {TABS.map((t) => (
@@ -120,12 +121,12 @@ function SearchPanel({ q, setQ, tab, setTab, results, loading, inputRef, close }
       <div className="flex-1 overflow-y-auto">
         {results ? (
           results.length ? results.map((i) => <Row key={i.symbol} i={i} />)
-            : !loading && <p className="px-4 py-8 text-center text-xs text-txt-muted">Ҳеҷ чиз ёфт нашуд</p>
+            : !loading && <p className="px-4 py-8 text-center text-xs text-txt-muted">{t("Ҳеҷ чиз ёфт нашуд")}</p>
         ) : (
           <>
             {quick.length > 0 && tab === 'featured' && (
               <>
-                <div className="border-b border-hairline bg-canvas px-3 py-1.5 font-mono text-[10px] tracking-wide text-txt-muted">ПИН ВА ОХИРИН</div>
+                <div className="border-b border-hairline bg-canvas px-3 py-1.5 font-mono text-[10px] tracking-wide text-txt-muted">{t("ПИН ВА ОХИРИН")}</div>
                 {quick.map((i) => <Row key={`q-${i.symbol}`} i={i} />)}
               </>
             )}

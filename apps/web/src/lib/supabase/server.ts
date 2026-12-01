@@ -38,12 +38,33 @@ export async function srv<T = unknown>(fn: string, args: Record<string, unknown>
 
 export interface AuthCtx { user: User; sb: SupabaseClient; jwt: string }
 
-/** Санҷиши JWT-и Supabase дар ҳар дархости API */
-export async function requireUser(req: Request): Promise<AuthCtx> {
-  const h = req.headers.get('authorization') || '';
-  const jwt = h.toLowerCase().startsWith('bearer ') ? h.slice(7).trim() : '';
-  if (!jwt) throw new HttpError(401, 'Ворид нашудаед');
-  const { data, error } = await serverClient().auth.getUser(jwt);
-  if (error || !data.user) throw new HttpError(401, 'Сессия гузаштааст. Аз нав ворид шавед');
-  return { user: data.user, sb: userClient(jwt), jwt };
+/**
+ * Реҷаи ЯК СОҲИБ (бе бақайдгирӣ ва воридшавӣ): сервер бо ҳисоби OWNER_EMAIL/OWNER_PASSWORD
+ * (танҳо дар Vercel) ворид мешавад ва токенро то анҷоми мӯҳлат нигоҳ медорад.
+ * RLS ва тағйирнопазирӣ бетағйир кор мекунанд.
+ */
+let owner: { user: User; jwt: string; exp: number } | null = null;
+let ownerPending: Promise<{ user: User; jwt: string; exp: number }> | null = null;
+
+async function ownerSession() {
+  if (owner && owner.exp - 120 > Date.now() / 1000) return owner;
+  if (!ownerPending) {
+    ownerPending = (async () => {
+      const email = process.env.OWNER_EMAIL, password = process.env.OWNER_PASSWORD;
+      if (!email || !password) throw new HttpError(500, 'Ҳисоби соҳиб танзим нашудааст');
+      const { url, anon } = supabaseEnv();
+      const c = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+      const { data, error } = await c.auth.signInWithPassword({ email, password });
+      if (error || !data.session) throw new HttpError(500, 'Ҳисоби соҳиб дастнорас аст');
+      owner = { user: data.session.user, jwt: data.session.access_token, exp: data.session.expires_at ?? Date.now() / 1000 + 3000 };
+      return owner;
+    })().finally(() => { ownerPending = null; });
+  }
+  return ownerPending;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export async function requireUser(_req?: Request): Promise<AuthCtx> {
+  const o = await ownerSession();
+  return { user: o.user, sb: userClient(o.jwt), jwt: o.jwt };
 }

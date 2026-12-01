@@ -1,8 +1,9 @@
 'use client';
 /** Экрани 3 — Тақвим */
+import { t, months, monthsShort, weekdaysShort, weekdaysMini } from '@/lib/i18n';
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Lock } from 'lucide-react';
-import { MONTHS_TG, MONTHS_SHORT_TG, WEEKDAYS_SHORT_TG, WEEKDAYS_MINI_TG, fmtMoney, fmtTime, zonedParts } from '@tj/shared';
+import { fmtMoney, fmtTime, zonedParts } from '@tj/shared';
 import { useApp, isEditable, type Trade } from '@/store/app';
 import { CountUp } from '../ui/misc';
 
@@ -53,28 +54,28 @@ export function CalendarView() {
       <div className="animate-view mx-auto flex max-w-5xl flex-col gap-4 pb-6">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <button type="button" onClick={() => shift(-1)} aria-label="Моҳи пешина" className="p-1 text-txt-secondary hover:text-txt-primary active:scale-90"><ChevronLeft className="h-4 w-4" strokeWidth={1.5} /></button>
-            <h1 className="min-w-[110px] text-center text-base font-semibold text-txt-primary">{MONTHS_TG[ym.m]} <span className="num font-mono">{ym.y}</span></h1>
-            <button type="button" onClick={() => shift(1)} aria-label="Моҳи оянда" className="p-1 text-txt-secondary hover:text-txt-primary active:scale-90"><ChevronRight className="h-4 w-4" strokeWidth={1.5} /></button>
+            <button type="button" onClick={() => shift(-1)} aria-label={t("Моҳи пешина")} className="p-1 text-txt-secondary hover:text-txt-primary active:scale-90"><ChevronLeft className="h-4 w-4" strokeWidth={1.5} /></button>
+            <h1 className="min-w-[110px] text-center text-base font-semibold text-txt-primary">{months()[ym.m]} <span className="num font-mono">{ym.y}</span></h1>
+            <button type="button" onClick={() => shift(1)} aria-label={t("Моҳи оянда")} className="p-1 text-txt-secondary hover:text-txt-primary active:scale-90"><ChevronRight className="h-4 w-4" strokeWidth={1.5} /></button>
             <span className="ml-1 rounded-pill border border-hairline bg-surface px-2 py-0.5 font-mono text-[11px] text-emerald">{activePair}</span>
           </div>
           <div className="hidden items-center gap-3 text-[11px] text-txt-secondary sm:flex">
-            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-emerald" />Фоида</span>
-            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-danger" />Зарар</span>
+            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-emerald" />{t("Фоида")}</span>
+            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-danger" />{t("Зарар")}</span>
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Kpi label="Натиҷаи моҳ"><CountUp key={`${ym.y}-${ym.m}-p`} value={monthPnl} format={(v) => fmtMoney(v, true)} className={`font-mono text-lg font-semibold ${monthPnl >= 0 ? 'text-emerald' : 'text-danger'}`} /></Kpi>
-          <Kpi label="Рӯзҳои фаъол"><CountUp key={`${ym.y}-${ym.m}-a`} value={dayMap.size} format={(v) => String(Math.round(v))} className="font-mono text-lg font-semibold text-txt-primary" /></Kpi>
-          <Kpi label="Рӯзҳои фоида"><CountUp key={`${ym.y}-${ym.m}-w`} value={winDays} format={(v) => String(Math.round(v))} className="font-mono text-lg font-semibold text-emerald" /></Kpi>
-          <Kpi label="Беҳтарин рӯз"><CountUp key={`${ym.y}-${ym.m}-b`} value={best} format={(v) => fmtMoney(v, true)} className="font-mono text-lg font-semibold text-emerald" /></Kpi>
+          <Kpi label={t("Натиҷаи моҳ")}><CountUp key={`${ym.y}-${ym.m}-p`} value={monthPnl} format={(v) => fmtMoney(v, true)} className={`font-mono text-lg font-semibold ${monthPnl >= 0 ? 'text-emerald' : 'text-danger'}`} /></Kpi>
+          <Kpi label={t("Рӯзҳои фаъол")}><CountUp key={`${ym.y}-${ym.m}-a`} value={dayMap.size} format={(v) => String(Math.round(v))} className="font-mono text-lg font-semibold text-txt-primary" /></Kpi>
+          <Kpi label={t("Рӯзҳои фоида")}><CountUp key={`${ym.y}-${ym.m}-w`} value={winDays} format={(v) => String(Math.round(v))} className="font-mono text-lg font-semibold text-emerald" /></Kpi>
+          <Kpi label={t("Беҳтарин рӯз")}><CountUp key={`${ym.y}-${ym.m}-b`} value={best} format={(v) => fmtMoney(v, true)} className="font-mono text-lg font-semibold text-emerald" /></Kpi>
         </div>
 
         {/* Десктоп: 8 сутун */}
         <div className="hidden rounded-card border border-hairline bg-surface p-4 md:block">
           <div className="mb-2 grid grid-cols-8 gap-2 text-center text-[11px] font-medium text-txt-secondary">
-            {WEEKDAYS_SHORT_TG.map((d) => <div key={d} className="py-1">{d}</div>)}<div className="py-1 text-emerald">Ҳафта</div>
+            {weekdaysShort().map((d) => <div key={d} className="py-1">{d}</div>)}<div className="py-1 text-emerald">{t("Ҳафта")}</div>
           </div>
           <div className="flex flex-col gap-2">
             {weeks.map((w, wi) => {
@@ -99,8 +100,8 @@ export function CalendarView() {
                     );
                   })}
                   <div className="flex h-[78px] flex-col justify-between rounded-ctl border border-hairline bg-elevated/45 p-2">
-                    <span className="text-[10px] text-txt-muted">Ҳафта {wi + 1}</span>
-                    {items.length ? <div className="num font-mono leading-tight"><span className={`block text-xs font-semibold ${wp >= 0 ? 'text-emerald' : 'text-danger'}`}>{sign(wp)}</span><span className="text-[10px] text-txt-secondary">{items.length} савдо</span></div> : <span className="font-mono text-[11px] text-txt-muted">—</span>}
+                    <span className="text-[10px] text-txt-muted">{t("Ҳафта")} {wi + 1}</span>
+                    {items.length ? <div className="num font-mono leading-tight"><span className={`block text-xs font-semibold ${wp >= 0 ? 'text-emerald' : 'text-danger'}`}>{sign(wp)}</span><span className="text-[10px] text-txt-secondary">{items.length}  {t("савдо")}</span></div> : <span className="font-mono text-[11px] text-txt-muted">—</span>}
                   </div>
                 </div>
               );
@@ -111,7 +112,7 @@ export function CalendarView() {
         {/* Мобилӣ: 7 сутун + карти рӯз */}
         <div className="flex flex-col gap-3 md:hidden">
           <div className="rounded-card border border-hairline bg-surface p-3">
-            <div className="mb-2 grid grid-cols-7 gap-1.5 text-center text-[10px] font-medium text-txt-secondary">{WEEKDAYS_MINI_TG.map((d) => <div key={d}>{d}</div>)}</div>
+            <div className="mb-2 grid grid-cols-7 gap-1.5 text-center text-[10px] font-medium text-txt-secondary">{weekdaysMini().map((d) => <div key={d}>{d}</div>)}</div>
             <div className="grid grid-cols-7 gap-1.5">
               {cells.map((d, i) => {
                 if (!d) return <div key={i} className="h-12 rounded-ctl bg-canvas/30" />;
@@ -128,12 +129,12 @@ export function CalendarView() {
           <div className="flex flex-col gap-3 rounded-card border border-hairline bg-surface p-4">
             <div className="flex items-center justify-between border-b border-hairline pb-2.5">
               <div>
-                <span className="num block font-mono text-xs font-semibold text-txt-primary">{selDay} {MONTHS_SHORT_TG[ym.m]} {ym.y}</span>
-                <span className="num font-mono text-[10px] text-txt-secondary">{selInfo ? `${selInfo.rr >= 0 ? '+' : ''}${selInfo.rr.toFixed(1)}R  ${fmtMoney(selInfo.pnl, true)}` : 'Тафсилоти рӯз'}</span>
+                <span className="num block font-mono text-xs font-semibold text-txt-primary">{selDay} {monthsShort()[ym.m]} {ym.y}</span>
+                <span className="num font-mono text-[10px] text-txt-secondary">{selInfo ? `${selInfo.rr >= 0 ? '+' : ''}${selInfo.rr.toFixed(1)}R  ${fmtMoney(selInfo.pnl, true)}` : t("Тафсилоти рӯз")}</span>
               </div>
-              <div className="num text-right font-mono"><span className="block text-[10px] text-txt-muted">Ҳафта</span><span className={`text-xs font-semibold ${weekPnl >= 0 ? 'text-emerald' : 'text-danger'}`}>{sign(weekPnl)}</span></div>
+              <div className="num text-right font-mono"><span className="block text-[10px] text-txt-muted">{t("Ҳафта")}</span><span className={`text-xs font-semibold ${weekPnl >= 0 ? 'text-emerald' : 'text-danger'}`}>{sign(weekPnl)}</span></div>
             </div>
-            {!selInfo ? <div className="py-3 text-center text-xs text-txt-muted">Дар ин рӯз савдо сабт нашудааст</div> : (
+            {!selInfo ? <div className="py-3 text-center text-xs text-txt-muted">{t("Дар ин рӯз савдо сабт нашудааст")}</div> : (
               <div className="flex flex-col gap-2">
                 {selInfo.items.map((t) => (
                   <button key={t.id} type="button" onClick={() => open(t.id)} className="flex items-center justify-between rounded-ctl border border-hairline bg-canvas p-2.5 text-left transition-colors hover:border-active">

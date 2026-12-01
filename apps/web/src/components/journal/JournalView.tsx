@@ -1,5 +1,6 @@
 'use client';
 /** Экрани 1 — Чарт ва инспектори савдо */
+import { t } from '@/lib/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, ScanSearch, Play, Pause, StepForward, RotateCcw, Maximize2, Minimize2, X, CandlestickChart, Plus, Loader2 } from 'lucide-react';
 import { TIMEFRAMES, computeGrossPnl, fmtDateShort, fmtMoney, fmtPrice, fmtTime, TF_SECONDS, type Candle, type Timeframe } from '@tj/shared';
@@ -89,6 +90,11 @@ export function JournalView() {
     return computeGrossPnl({ symbol: inst.symbol, asset_class: inst.asset_class, contract_size: Number(inst.contract_size), direction: trade.direction, entry: trade.entry_price, exit: last.close, lot: trade.lot, leverage: trade.leverage });
   }, [replay, candles, trade, inst, chartTrade]);
 
+  const livePnl = useMemo(() => {
+    if (!trade || trade.status !== 'OPEN' || !inst || !candles.length) return null;
+    return computeGrossPnl({ symbol: inst.symbol, asset_class: inst.asset_class, contract_size: Number(inst.contract_size), direction: trade.direction, entry: trade.entry_price, exit: candles[candles.length - 1]!.close, lot: trade.lot, leverage: trade.leverage });
+  }, [trade, inst, candles]);
+
   const onTap = (t: TapInfo) => {
     if (t.nearMarker) setShowLevels(true);
     setPill({ bar: t.bar, levels: t.nearMarker || showLevels });
@@ -106,16 +112,17 @@ export function JournalView() {
       <div className={`relative w-full bg-surface ${fs ? 'flex-1' : 'h-[230px] lg:h-[280px]'}`}>
         {candles.length > 0 && <TradeChart candles={candles} trade={chartTrade} decimals={decimals} showLevels={showLevels} visibleCount={replay.active ? replay.count : undefined} onTap={onTap} fitKey={`${trade?.id}-${s.timeframe}-${fs}`} />}
         {loading && !candles.length && <div className="absolute inset-0 flex items-center justify-center"><Loader2 className="h-5 w-5 animate-spin text-txt-muted" /></div>}
-        {!loading && !candles.length && <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-xs text-txt-muted">{error ?? 'Барои ин давра шамъ нест'}</div>}
-        <button type="button" onClick={() => s.set({ chartFullscreen: !fs })} title={fs ? 'Хурд кардан' : 'Калон кардан'} aria-label={fs ? 'Хурд кардан' : 'Калон кардан'}
+        {loading && candles.length > 0 && <div className="absolute bottom-8 left-3 z-20 flex items-center gap-1.5 rounded-pill border border-hairline bg-canvas/90 px-2 py-1"><Loader2 className="h-3 w-3 animate-spin text-emerald" /></div>}
+        {!loading && !candles.length && <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-xs text-txt-muted">{error ?? t("Барои ин давра шамъ нест")}</div>}
+        <button type="button" onClick={() => s.set({ chartFullscreen: !fs })} title={fs ? t("Хурд кардан") : t("Калон кардан")} aria-label={fs ? t("Хурд кардан") : t("Калон кардан")}
           className="absolute right-2.5 top-2 z-20 p-1.5 text-txt-secondary transition-colors hover:text-txt-primary active:scale-90">
           {fs ? <Minimize2 className="h-4 w-4" strokeWidth={1.5} /> : <Maximize2 className="h-4 w-4" strokeWidth={1.5} />}
         </button>
         {pill && (pill.bar || (pill.levels && trade)) && (
           <div className="animate-pop absolute left-2.5 top-2.5 z-20 max-w-[calc(100%-52px)] rounded-ctl border border-hairline bg-canvas/95 px-3 py-2 font-mono text-[10px]">
             <div className="mb-1 flex items-center justify-between gap-4">
-              <span className="font-sans text-[10px] font-medium text-emerald">{pill.bar ? `${pill.levels && trade ? trade.direction : 'Шамъ'} ${fmtTime(pill.bar.time * 1000, tz)}` : 'Сатҳҳои савдо'}</span>
-              <button type="button" onClick={() => { setPill(null); setShowLevels(false); }} aria-label="Пӯшидан" className="p-0.5 text-txt-secondary hover:text-txt-primary"><X className="h-3.5 w-3.5" strokeWidth={1.5} /></button>
+              <span className="font-sans text-[10px] font-medium text-emerald">{pill.bar ? `${pill.levels && trade ? trade.direction : t('Шамъ')} ${fmtTime(pill.bar.time * 1000, tz)}` : t("Сатҳҳои савдо")}</span>
+              <button type="button" onClick={() => { setPill(null); setShowLevels(false); }} aria-label={t("Пӯшидан")} className="p-0.5 text-txt-secondary hover:text-txt-primary"><X className="h-3.5 w-3.5" strokeWidth={1.5} /></button>
             </div>
             <div className="num flex flex-wrap items-center gap-x-3 gap-y-1 text-txt-secondary">
               {pill.bar && <>
@@ -152,10 +159,10 @@ export function JournalView() {
         </section>
         <div className="animate-view mx-3 mb-4 flex flex-col items-center justify-center rounded-card border border-hairline bg-surface p-8 text-center sm:mx-4">
           <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-card border border-hairline bg-canvas text-txt-secondary"><CandlestickChart className="h-6 w-6" strokeWidth={1.5} /></div>
-          <h2 className="mb-1 text-sm font-semibold text-txt-primary">Барои ин асбоб ҳанӯз сабт нест</h2>
-          <p className="mb-5 max-w-xs text-xs text-txt-secondary">Аввалин савдои худро илова кунед, то омор ва таҳлил фаъол шаванд.</p>
+          <h2 className="mb-1 text-sm font-semibold text-txt-primary">{t("Барои ин асбоб ҳанӯз сабт нест")}</h2>
+          <p className="mb-5 max-w-xs text-xs text-txt-secondary">{t("Аввалин савдои худро илова кунед, то омор ва таҳлил фаъол шаванд.")}</p>
           <button type="button" onClick={() => s.set({ newTradeOpen: true })} className="flex items-center gap-1.5 rounded-ctl bg-emerald px-4 py-2 text-xs font-semibold text-canvas transition-colors hover:bg-emerald-hover active:scale-95">
-            <Plus className="h-3.5 w-3.5" strokeWidth={2.25} /><span>Сабти аввал</span>
+            <Plus className="h-3.5 w-3.5" strokeWidth={2.25} /><span>{t("Сабти аввал")}</span>
           </button>
         </div>
       </main>
@@ -168,7 +175,7 @@ export function JournalView() {
         {/* Рахи идоракунӣ */}
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-hairline bg-surface px-3 py-2 sm:px-4">
           <div className="flex shrink-0 items-center gap-1">
-            <button type="button" onClick={() => nav(1)} title="Пешина" aria-label="Пешина" className="p-1 text-txt-secondary hover:text-txt-primary active:scale-90"><ChevronLeft className="h-4 w-4" strokeWidth={1.5} /></button>
+            <button type="button" onClick={() => nav(1)} title={t("Пешина")} aria-label={t("Пешина")} className="p-1 text-txt-secondary hover:text-txt-primary active:scale-90"><ChevronLeft className="h-4 w-4" strokeWidth={1.5} /></button>
             <div className="flex min-w-[92px] flex-col items-center justify-center px-1 leading-tight">
               <div className="flex items-center gap-1.5">
                 <span className={`font-mono text-[11px] font-semibold ${trade.direction === 'BUY' ? 'text-emerald' : 'text-danger'}`}>{trade.direction}</span>
@@ -176,27 +183,27 @@ export function JournalView() {
               </div>
               <span className="num mt-0.5 whitespace-nowrap font-mono text-[10px] text-txt-secondary">{fmtDateShort(trade.opened_at, tz)}</span>
             </div>
-            <button type="button" onClick={() => nav(-1)} title="Баъдина" aria-label="Баъдина" className="p-1 text-txt-secondary hover:text-txt-primary active:scale-90"><ChevronRight className="h-4 w-4" strokeWidth={1.5} /></button>
+            <button type="button" onClick={() => nav(-1)} title={t("Баъдина")} aria-label={t("Баъдина")} className="p-1 text-txt-secondary hover:text-txt-primary active:scale-90"><ChevronRight className="h-4 w-4" strokeWidth={1.5} /></button>
           </div>
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <InAppSelect<Timeframe> id="tf" value={s.timeframe} align="right" onChange={(v) => s.set({ timeframe: v })} options={TIMEFRAMES.map((t) => ({ value: t, label: t }))} buttonClass="px-2 py-0.5 text-[11px] text-emerald" />
-            <button type="button" onClick={() => s.set({ similarityOpen: !s.similarityOpen })} title="Монандӣ" aria-label="Монандӣ" className={`p-1 transition-colors active:scale-90 ${s.similarityOpen ? 'text-emerald' : 'text-txt-secondary hover:text-emerald'}`}><ScanSearch className="h-4 w-4" strokeWidth={1.5} /></button>
+            <button type="button" onClick={() => s.set({ similarityOpen: !s.similarityOpen })} title={t("Монандӣ")} aria-label={t("Монандӣ")} className={`p-1 transition-colors active:scale-90 ${s.similarityOpen ? 'text-emerald' : 'text-txt-secondary hover:text-emerald'}`}><ScanSearch className="h-4 w-4" strokeWidth={1.5} /></button>
             <div className="flex items-center gap-1.5">
               {replay.active && (
                 <div className="animate-pop flex items-center gap-1.5 border-r border-hairline pr-1.5">
                   <span className={`num mr-0.5 font-mono text-[11px] font-semibold ${replayPnl == null || replayPnl === 0 ? 'text-txt-secondary' : replayPnl > 0 ? 'text-emerald' : 'text-danger'}`}>{fmtMoney(replayPnl ?? 0, true)}</span>
-                  <button type="button" onClick={() => setReplay((r) => ({ ...r, playing: false, count: Math.min(candles.length, r.count + 1) }))} title="Қадам" aria-label="Қадам" className="p-1 text-txt-secondary hover:text-txt-primary active:scale-90"><StepForward className="h-3.5 w-3.5" strokeWidth={1.5} /></button>
-                  <button type="button" onClick={() => setReplay((r) => ({ ...r, speed: r.speed === 1 ? 2 : 1 }))} title="Суръат" className="px-0.5 font-mono text-[11px] text-txt-secondary hover:text-txt-primary">{replay.speed}x</button>
-                  <button type="button" onClick={() => setReplay({ active: false, playing: false, count: 0, speed: 1 })} title="Аз нав" aria-label="Аз нав" className="p-1 text-txt-secondary hover:text-txt-primary active:scale-90"><RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} /></button>
+                  <button type="button" onClick={() => setReplay((r) => ({ ...r, playing: false, count: Math.min(candles.length, r.count + 1) }))} title={t("Қадам")} aria-label={t("Қадам")} className="p-1 text-txt-secondary hover:text-txt-primary active:scale-90"><StepForward className="h-3.5 w-3.5" strokeWidth={1.5} /></button>
+                  <button type="button" onClick={() => setReplay((r) => ({ ...r, speed: r.speed === 1 ? 2 : 1 }))} title={t("Суръат")} className="px-0.5 font-mono text-[11px] text-txt-secondary hover:text-txt-primary">{replay.speed}x</button>
+                  <button type="button" onClick={() => setReplay({ active: false, playing: false, count: 0, speed: 1 })} title={t("Аз нав")} aria-label={t("Аз нав")} className="p-1 text-txt-secondary hover:text-txt-primary active:scale-90"><RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} /></button>
                 </div>
               )}
-              <button type="button" onClick={startReplay} title="Такрор" aria-label="Такрор" className="p-1 text-emerald transition-colors hover:text-emerald-hover active:scale-90">
+              <button type="button" onClick={startReplay} title={t("Такрор")} aria-label={t("Такрор")} className="p-1 text-emerald transition-colors hover:text-emerald-hover active:scale-90">
                 {replay.playing ? <Pause className="h-4 w-4" strokeWidth={1.75} /> : <Play className="h-4 w-4" strokeWidth={1.75} />}
               </button>
             </div>
           </div>
         </div>
-        {!fs && <MetricCards t={trade} decimals={decimals} onToggleLevels={toggleLevels} />}
+        {!fs && <MetricCards t={trade} decimals={decimals} onToggleLevels={toggleLevels} livePnl={livePnl} />}
         {fs && <div className="pt-0" />}
         {chartCard}
       </section>

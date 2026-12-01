@@ -1,5 +1,6 @@
 'use client';
 /** Popover-и «Монандӣ»: топ-5 сетап бо спарклайн, PnL, R:R, ҳолат ва тегҳо */
+import { t } from '@/lib/i18n';
 import { useEffect, useState } from 'react';
 import { ScanSearch, X, Loader2 } from 'lucide-react';
 import { fmtDateShort, fmtMoney, type Candle, type Timeframe } from '@tj/shared';
@@ -49,13 +50,13 @@ export function SimilarityPopover({ trade, timeframe }: { trade: Trade; timefram
   return (
     <div className="animate-pop absolute right-2.5 top-10 z-30 flex max-h-[82%] w-[275px] flex-col overflow-hidden rounded-card border border-hairline bg-surface sm:w-[320px]" data-no-drawer-swipe>
       <div className="flex shrink-0 items-center justify-between border-b border-hairline px-3.5 py-2">
-        <div className="flex items-center gap-2"><ScanSearch className="h-3.5 w-3.5 text-emerald" strokeWidth={1.75} /><span className="text-xs font-semibold text-txt-primary">Монандӣ</span></div>
-        <button type="button" onClick={() => set({ similarityOpen: false })} aria-label="Пӯшидан" className="p-0.5 text-txt-secondary hover:text-txt-primary"><X className="h-3.5 w-3.5" strokeWidth={1.5} /></button>
+        <div className="flex items-center gap-2"><ScanSearch className="h-3.5 w-3.5 text-emerald" strokeWidth={1.75} /><span className="text-xs font-semibold text-txt-primary">{t("Монандӣ")}</span></div>
+        <button type="button" onClick={() => set({ similarityOpen: false })} aria-label={t("Пӯшидан")} className="p-0.5 text-txt-secondary hover:text-txt-primary"><X className="h-3.5 w-3.5" strokeWidth={1.5} /></button>
       </div>
       <div className="overflow-y-auto">
         {!items && !err && <div className="flex justify-center py-6"><Loader2 className="h-4 w-4 animate-spin text-txt-muted" /></div>}
         {err && <p className="px-4 py-6 text-center text-xs text-txt-muted">{err}</p>}
-        {items && !items.length && <p className="px-4 py-6 text-center text-xs text-txt-muted">Ҳанӯз савдоҳои монанд нест</p>}
+        {items && !items.length && <p className="px-4 py-6 text-center text-xs text-txt-muted">{t("Ҳанӯз савдоҳои монанд нест")}</p>}
         {items && items.length > 0 && <SimilarityList items={items} tz={profile?.timezone} onPick={(id) => { if (trades.some((t) => t.id === id)) selectTrade(id); set({ similarityOpen: false }); }} />}
       </div>
     </div>

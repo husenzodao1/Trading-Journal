@@ -1,4 +1,5 @@
 'use client';
+import { t } from '@/lib/i18n';
 import { useEffect, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { useApp } from '@/store/app';
@@ -53,7 +54,7 @@ export function Modal({ open, onClose, title, badge, children, width = 'max-w-md
             <span className="text-xs font-semibold text-txt-primary">{title}</span>
             {badge}
           </div>
-          <button type="button" onClick={onClose} aria-label="Пӯшидан" className="p-1 text-txt-secondary transition-colors hover:text-txt-primary">
+          <button type="button" onClick={onClose} aria-label={t("Пӯшидан")} className="p-1 text-txt-secondary transition-colors hover:text-txt-primary">
             <X className="h-4 w-4" strokeWidth={1.5} />
           </button>
         </div>
@@ -69,9 +70,9 @@ export function Lightbox() {
   if (!src) return null;
   return (
     <div className="fixed inset-0 z-[90] flex items-center justify-center bg-canvas/95 p-4" onClick={() => set({ lightbox: null })} data-no-drawer-swipe>
-      <button type="button" aria-label="Пӯшидан" className="fixed right-4 top-4 z-10 p-2 text-txt-secondary hover:text-txt-primary"><X className="h-6 w-6" strokeWidth={1.5} /></button>
+      <button type="button" aria-label={t("Пӯшидан")} className="fixed right-4 top-4 z-10 p-2 text-txt-secondary hover:text-txt-primary"><X className="h-6 w-6" strokeWidth={1.5} /></button>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt="Скриншот" onClick={(e) => e.stopPropagation()} className="animate-pop max-h-[88dvh] max-w-full rounded-card border border-hairline object-contain" />
+      <img src={src} alt={t("Скриншот")} onClick={(e) => e.stopPropagation()} className="animate-pop max-h-[88dvh] max-w-full rounded-card border border-hairline object-contain" />
     </div>
   );
 }

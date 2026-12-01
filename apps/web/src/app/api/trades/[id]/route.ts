@@ -2,7 +2,8 @@
 import { after } from 'next/server';
 import { ok, parseBody, route, HttpError } from '@/lib/http';
 import { requireUser } from '@/lib/supabase/server';
-import { buildTradeRow, backfillVectors, TRADE_COLUMNS, normalizeTrade } from '@/lib/trades';
+import { buildTradeRow, backfillVectors, livePrice, TRADE_COLUMNS, normalizeTrade } from '@/lib/trades';
+import { getInstrument } from '@/lib/market/catalog';
 import { TradeUpdateSchema, TradeCreateSchema } from '@tj/shared';
 
 export const dynamic = 'force-dynamic';
@@ -27,6 +28,11 @@ export const PATCH = route(async (req: Request, { params }: Ctx) => {
   const { data: cur } = await sb.from('trades').select(TRADE_COLUMNS).eq('id', uuid(id)).maybeSingle();
   if (!cur) throw new HttpError(404, 'Савдо ёфт нашуд');
 
+  // Бастани савдои кушода: агар нархи баромад набошад — нархи ҷорӣ
+  if (patch.status === 'CLOSED' && cur.status === 'OPEN') {
+    if (patch.exit_price == null) { const inst = await getInstrument(cur.pair); if (inst) patch.exit_price = await livePrice(inst); }
+    patch.closed_at = patch.closed_at ?? new Date().toISOString();
+  }
   const merged = TradeCreateSchema.parse({
     pair: cur.pair, direction: cur.direction, timeframe: cur.timeframe, entry_price: cur.entry_price, exit_price: cur.exit_price,
     sl: cur.sl, tp: cur.tp, lot: cur.lot, leverage: cur.leverage, commission: cur.commission, swap: cur.swap, status: cur.status,

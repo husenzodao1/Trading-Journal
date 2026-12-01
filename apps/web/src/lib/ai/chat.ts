@@ -48,14 +48,17 @@ export async function buildContext(auth: AuthCtx, pair?: string) {
   return { toolCtx, snapshot };
 }
 
-function systemPrompt(snapshot: unknown): string {
+function systemPrompt(snapshot: unknown, lang: 'tg' | 'ru'): string {
+  const language = lang === 'ru'
+    ? 'Ҳамеша танҳо бо забони РУСӢ ҷавоб диҳед (Отвечай строго на русском языке).'
+    : 'Ҳамеша танҳо бо забони тоҷикӣ (кириллӣ) ҷавоб диҳед.';
   return [
-    'Шумо таҳлилгари касбии журнали савдо ҳастед. Ҳамеша танҳо бо забони тоҷикӣ (кириллӣ), кӯтоҳ, дақиқ ва объективона ҷавоб диҳед.',
+    `Шумо таҳлилгари касбии журнали савдо ҳастед. ${language} Дақиқ ва объективона.`,
     'Қоидаҳо:',
     '1) Ҳеҷ гоҳ рақам насозед. Ҳар рақам бояд аз натиҷаи абзорҳо бошад; аввал абзорро даъват кунед.',
     '2) Ҳар саволе, ки ба таърихи савдоҳо, савдоҳои мушаххас, рӯзҳои гузашта ё хатогиҳо дахл дорад — ҳатман query_trades_and_notes, get_trade_with_chart, get_day_breakdown ё detect_behavioral_mistakes-ро даъват кунед (чартҳои BUY/SELL худкор нишон дода мешаванд).',
     '3) Барои омор — get_portfolio_stats; барои савдои нақшавӣ — assess_psychological_and_trade_risk; барои монандии чарт — find_similar_chart_setups.',
-    '4) Ҷавоб: 2–6 ҷумла ё рӯйхати кӯтоҳ, бе Markdown-и вазнин. Пулро бо $ ва 2 рақами даҳӣ нависед. Истилоҳоти савдо (BUY, SELL, R:R, PnL, Win Rate, SL, TP) метавонанд англисӣ бошанд.',
+    '4) Формат — Markdown-и касбӣ: сарлавҳаҳои кӯтоҳ (###), **ғафс** барои рақамҳои муҳим, рӯйхатҳо ва қадамҳои рақамдор (1. 2. 3.) барои тавсияҳо, ҷадвал (| ... |) барои муқоисаи якчанд савдо ё сессия. Абзори хурд ва хонданбоб; бе обиҷоиҳо. Пулро бо $ ва 2 рақами даҳӣ нависед. Истилоҳоти савдо (BUY, SELL, R:R, PnL, Win Rate, SL, TP) англисӣ мемонанд.',
     '5) Агар маълумот кофӣ набошад, ростқавлона гӯед.',
     `Ҳолати ҷории барнома (JSON): ${JSON.stringify(snapshot)}`,
   ].join('\n');
@@ -67,6 +70,7 @@ export interface ChatTurnInput {
   attachments: Array<{ name: string; mime: string; data_url?: string; text?: string }>;
   pair?: string;
   tradeId?: string;
+  lang?: 'tg' | 'ru';
 }
 
 export async function runChatTurn(
@@ -87,7 +91,7 @@ export async function runChatTurn(
   for (const a of input.attachments) if (a.data_url && a.mime.startsWith('image/')) parts.push({ type: 'image_url', image_url: { url: a.data_url } });
 
   const messages: ChatMessage[] = [
-    { role: 'system', content: systemPrompt(snapshot) },
+    { role: 'system', content: systemPrompt(snapshot, input.lang ?? 'tg') },
     ...input.history.slice(-16).map((m) => ({ role: m.role, content: m.content }) as ChatMessage),
     { role: 'user', content: parts.length === 1 ? userText || 'Таҳлил кунед' : parts },
   ];
@@ -126,7 +130,7 @@ export async function runChatTurn(
     out?.blocks.forEach(pushBlock);
   }
   if (!text.trim()) {
-    const msg = blocks.length ? 'Натиҷаҳо дар поён.' : 'Маълумот ёфт нашуд.';
+    const msg = input.lang === 'ru' ? (blocks.length ? 'Результаты ниже.' : 'Данные не найдены.') : (blocks.length ? 'Натиҷаҳо дар поён.' : 'Маълумот ёфт нашуд.');
     text = msg; emit('delta', { text: msg });
   }
   return { text: text.trim(), blocks };

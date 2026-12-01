@@ -1,6 +1,5 @@
 'use client';
 /** Телеметрияи рафтор: навбат + ирсоли бастаӣ (ҳар 10с ё ҳангоми пинҳон шудани саҳифа) */
-import { sb } from './supabase';
 
 type Ev = { event_type: string; pair?: string | null; trade_id?: string | null; metadata?: Record<string, unknown>; created_at: string };
 const queue: Ev[] = [];
@@ -18,9 +17,7 @@ export function track(event_type: string, data: { pair?: string | null; trade_id
 export async function flush(keepalive = false) {
   if (!queue.length) return;
   const events = queue.splice(0, 100);
-  const { data } = await sb().auth.getSession();
-  if (!data.session) return;
   try {
-    await fetch('/api/telemetry', { method: 'POST', keepalive, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session.access_token}` }, body: JSON.stringify({ events }) });
+    await fetch('/api/telemetry', { method: 'POST', keepalive, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ events }) });
   } catch { queue.unshift(...events.slice(0, 50)); }
 }

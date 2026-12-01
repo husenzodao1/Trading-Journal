@@ -1,5 +1,6 @@
 'use client';
 /** 5 блоки Generative UI: stats_grid, inline_chart, trade_day_card, risk_card, similarity_cards */
+import { t as tr } from '@/lib/i18n';
 import { useEffect, useState } from 'react';
 import { ShieldAlert, ExternalLink, ScanSearch } from 'lucide-react';
 import { fmtMoney, fmtPrice, TF_SECONDS, isTimeframe, type UIBlock, type Candle } from '@tj/shared';
@@ -14,7 +15,7 @@ function useOpenTrade() {
   const { trades, setView, selectTrade, setActivePair, showToast } = useApp();
   return (id: string) => {
     const t = trades.find((x) => x.id === id);
-    if (!t) { showToast('Савдо дар архиви телефон аст', 'err'); return; }
+    if (!t) { showToast(tr("Савдо дар архиви телефон аст"), 'err'); return; }
     setActivePair(t.pair); selectTrade(id); setView('journal');
   };
 }
@@ -38,7 +39,7 @@ export function Block({ b }: { b: UIBlock }) {
     case 'trade_day_card': return <DayCard b={b} />;
     case 'risk_card': {
       const c = b.level === 'high' ? 'text-danger border-danger/40' : b.level === 'medium' ? 'text-amber border-amber/40' : 'text-emerald border-emerald/40';
-      const lbl = b.level === 'high' ? 'Баланд' : b.level === 'medium' ? 'Миёна' : 'Паст';
+      const lbl = b.level === 'high' ? tr("Баланд") : b.level === 'medium' ? tr("Миёна") : tr("Паст");
       return (
         <div className="rounded-card border border-hairline bg-surface p-3.5">
           <div className="mb-2.5 flex items-center justify-between">
@@ -83,7 +84,7 @@ function InlineChart({ b }: { b: Extract<UIBlock, { type: 'inline_chart' }> }) {
         {candles.length > 0 && <TradeChart compact candles={candles} decimals={b.decimals} showLevels trade={{ direction: t.direction, entry: t.entry, exit: t.exit, sl: t.sl, tp: t.tp, pnl: t.pnl, openedAt: t.opened_at, closedAt: t.closed_at }} onTap={() => open(t.id)} fitKey={t.id} />}
       </div>
       <button type="button" onClick={() => open(t.id)} className="flex w-full items-center justify-center gap-1.5 border-t border-hairline py-2 text-[11px] text-txt-secondary transition-colors hover:text-emerald">
-        <ExternalLink className="h-3 w-3" strokeWidth={1.5} /><span>Кушодани савдо</span>
+        <ExternalLink className="h-3 w-3" strokeWidth={1.5} /><span>{tr("Кушодани савдо")}</span>
       </button>
     </div>
   );
@@ -103,7 +104,7 @@ function DayCard({ b }: { b: Extract<UIBlock, { type: 'trade_day_card' }> }) {
             <span className="num flex items-center gap-2 font-mono text-[11px]"><span className="text-txt-primary">{t.pair}</span><span className={t.direction === 'BUY' ? 'text-emerald' : 'text-danger'}>{t.direction}</span><span className="text-txt-secondary">{t.time}</span><span className="font-sans text-txt-muted">{t.mood ?? ''}</span></span>
             <span className={`num font-mono text-[11px] font-semibold ${t.pnl >= 0 ? 'text-emerald' : 'text-danger'}`}>{fmtMoney(t.pnl, true)}</span>
           </button>
-        )) : <span className="py-2 text-center text-xs text-txt-muted">Дар ин рӯз савдо нест</span>}
+        )) : <span className="py-2 text-center text-xs text-txt-muted">{tr("Дар ин рӯз савдо нест")}</span>}
       </div>
     </div>
   );
@@ -114,7 +115,7 @@ function SimCards({ b }: { b: Extract<UIBlock, { type: 'similarity_cards' }> }) 
   const tz = useApp((s) => s.profile?.timezone);
   return (
     <div className="overflow-hidden rounded-card border border-hairline bg-surface">
-      <div className="flex items-center gap-2 border-b border-hairline px-3.5 py-2"><ScanSearch className="h-3.5 w-3.5 text-emerald" strokeWidth={1.75} /><span className="text-xs font-semibold text-txt-primary">Сетапҳои монанд</span></div>
+      <div className="flex items-center gap-2 border-b border-hairline px-3.5 py-2"><ScanSearch className="h-3.5 w-3.5 text-emerald" strokeWidth={1.75} /><span className="text-xs font-semibold text-txt-primary">{tr("Сетапҳои монанд")}</span></div>
       <SimilarityList items={b.items} onPick={open} tz={tz} />
     </div>
   );

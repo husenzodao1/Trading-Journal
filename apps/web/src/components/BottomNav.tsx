@@ -1,14 +1,15 @@
 'use client';
 /** Навигатсияи поён: танҳо 4 нишона, бе матн; хати 2px бо ҳаракати пружинӣ */
+import { t } from '@/lib/i18n';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { CandlestickChart, BarChart2, Calendar, Sparkles } from 'lucide-react';
 import { useApp, type View } from '@/store/app';
 import { track } from '@/lib/client/telemetry';
 
 const ITEMS: Array<{ v: View; Icon: typeof Sparkles; label: string }> = [
-  { v: 'journal', Icon: CandlestickChart, label: 'График' },
-  { v: 'dashboard', Icon: BarChart2, label: 'Дашборд' },
-  { v: 'calendar', Icon: Calendar, label: 'Тақвим' },
+  { v: 'journal', Icon: CandlestickChart, label: t("График") },
+  { v: 'dashboard', Icon: BarChart2, label: t("Дашборд") },
+  { v: 'calendar', Icon: Calendar, label: t("Тақвим") },
   { v: 'ai', Icon: Sparkles, label: 'AI' },
 ];
 

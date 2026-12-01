@@ -8,7 +8,6 @@ import { useEffect, useRef } from 'react';
 import { useApp, type View } from '@/store/app';
 
 export function useBackStack() {
-  const lastAiBack = useRef(0);
   const viewStack = useRef<View[]>(['journal']);
   const view = useApp((s) => s.view);
 
@@ -31,12 +30,7 @@ export function useBackStack() {
       if (s.aiDrawerOpen) { s.set({ aiDrawerOpen: false }); return guard(); }
       if (s.drawerOpen) { s.set({ drawerOpen: false }); return guard(); }
       if (s.chartFullscreen) { s.set({ chartFullscreen: false }); return guard(); }
-      if (s.view === 'ai') {
-        const now = Date.now();
-        if (now - lastAiBack.current < 2000) { lastAiBack.current = 0; s.setView(s.prevMainView); }
-        else { lastAiBack.current = now; s.showToast('Барои баромадан бори дигар пахш кунед'); }
-        return guard();
-      }
+      if (s.view === 'ai') { s.setView(s.prevMainView); return guard(); } // як бор — баромад
       const st = viewStack.current;
       if (st.length > 1) { st.pop(); s.setView(st[st.length - 1]!); return guard(); }
       if (s.view !== 'journal') { s.setView('journal'); return guard(); }

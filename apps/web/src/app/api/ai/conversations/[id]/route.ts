@@ -8,9 +8,13 @@ type Ctx = { params: Promise<{ id: string }> };
 export const GET = route(async (req: Request, { params }: Ctx) => {
   const { sb } = await requireUser(req);
   const { id } = await params;
-  const { data, error } = await sb.from('ai_messages').select('id,role,content,attachments,ui_blocks,created_at').eq('conversation_id', id).in('role', ['user', 'assistant']).order('created_at');
+  const [{ data, error }, { data: conv }] = await Promise.all([
+    sb.from('ai_messages').select('id,role,content,attachments,ui_blocks,status,created_at').eq('conversation_id', id).in('role', ['user', 'assistant']).order('created_at'),
+    sb.from('ai_conversations').select('status').eq('id', id).maybeSingle(),
+  ]);
   if (error) throw error;
-  return ok({ messages: data });
+  await sb.from('ai_conversations').update({ last_read_at: new Date(Date.now() + 1000).toISOString() }).eq('id', id); // хонда шуд
+  return ok({ messages: data, status: conv?.status ?? 'idle' });
 });
 
 export const PATCH = route(async (req: Request, { params }: Ctx) => {

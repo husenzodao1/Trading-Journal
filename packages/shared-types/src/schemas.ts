@@ -11,7 +11,7 @@ export const TradeCreateSchema = z.object({
   pair: SymbolSchema,
   direction: z.enum(['BUY', 'SELL']),
   timeframe: z.enum(TIMEFRAMES).default('M15'),
-  entry_price: num.positive(),
+  entry_price: num.positive().optional(), // холӣ → нархи ҷории бозор
   exit_price: optNum,
   sl: optNum,
   tp: optNum,
@@ -73,7 +73,7 @@ export const AIChatSchema = z.object({
     data_url: z.string().max(7_000_000).optional(),
     text: z.string().max(200_000).optional(),
   })).max(5).default([]),
-  context: z.object({ pair: z.string().max(40).optional(), trade_id: z.string().uuid().optional(), view: z.string().max(30).optional() }).default({}),
+  context: z.object({ pair: z.string().max(40).optional(), trade_id: z.string().uuid().optional(), view: z.string().max(30).optional(), lang: z.enum(['tg', 'ru']).optional() }).default({}),
 });
 
 export const Mt5SyncSchema = z.object({

@@ -1,5 +1,6 @@
 'use client';
 /** Рахи уфуқии ягона (overflow-x-auto) + тугмаи бе ҳошияи «+» дар канори рост */
+import { t } from '@/lib/i18n';
 import { useRef, useState, type ReactNode } from 'react';
 import { Plus } from 'lucide-react';
 
@@ -22,7 +23,7 @@ export function ChipStrip({ children, onAdd, placeholder, mono = false, readOnly
           onBlur={commit}
           className={`w-24 shrink-0 rounded-pill border border-emerald bg-canvas px-2 py-1 text-[11px] text-txt-primary ${mono ? 'font-mono' : ''}`} />
       ) : (
-        <button type="button" onClick={() => setAdding(true)} title="Илова" aria-label="Илова"
+        <button type="button" onClick={() => setAdding(true)} title={t("Илова")} aria-label={t("Илова")}
           className="shrink-0 p-1.5 text-txt-secondary transition-colors hover:text-emerald active:scale-90">
           <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
         </button>

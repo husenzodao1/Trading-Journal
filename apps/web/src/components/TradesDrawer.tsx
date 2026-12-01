@@ -1,5 +1,6 @@
 'use client';
 /** Drawer-и чапи савдоҳо: ҷустуҷӯ + филтр (Натиҷа, Самт, Майдон) + сарлавҳаҳои санаи КАЛОН */
+import { t } from '@/lib/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, SlidersHorizontal, X, Lock, Inbox, SearchX, Smartphone } from 'lucide-react';
 import { fmtDateHeader, fmtMoney, fmtPrice, fmtTime, SESSION_LABELS } from '@tj/shared';
@@ -75,24 +76,24 @@ export function TradesDrawer() {
           <div className="flex items-center gap-2">
             <div className="relative flex flex-1 items-center">
               <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-txt-muted" strokeWidth={1.5} />
-              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ҷустуҷӯ..." className="w-full rounded-ctl border border-hairline bg-canvas py-1.5 pl-8 pr-7 text-xs text-txt-primary placeholder:text-txt-muted" />
-              {query && <button type="button" onClick={() => setQuery('')} aria-label="Тоза" className="absolute right-2 text-txt-muted hover:text-txt-primary"><X className="h-3 w-3" strokeWidth={1.75} /></button>}
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Ҷустуҷӯ...")} className="w-full rounded-ctl border border-hairline bg-canvas py-1.5 pl-8 pr-7 text-xs text-txt-primary placeholder:text-txt-muted" />
+              {query && <button type="button" onClick={() => setQuery('')} aria-label={t("Тоза")} className="absolute right-2 text-txt-muted hover:text-txt-primary"><X className="h-3 w-3" strokeWidth={1.75} /></button>}
             </div>
-            <button type="button" onClick={() => setShowFilter((v) => !v)} aria-label="Филтр" title="Филтр" className="relative shrink-0 p-1.5 text-txt-secondary transition-colors hover:text-txt-primary active:scale-90">
+            <button type="button" onClick={() => setShowFilter((v) => !v)} aria-label={t("Филтр")} title={t("Филтр")} className="relative shrink-0 p-1.5 text-txt-secondary transition-colors hover:text-txt-primary active:scale-90">
               <SlidersHorizontal className="h-4 w-4" strokeWidth={1.5} />
               {hasFilters && <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-emerald" />}
             </button>
           </div>
           {showFilter && (
             <div className="animate-pop mt-3 flex flex-col gap-2.5 border-t border-hairline pt-3 text-[11px]">
-              <div className="flex items-center justify-between gap-2"><span className="text-txt-muted">Натиҷа</span>
-                <div className="flex gap-1"><Seg value="all" cur={result} set={setResult}>Ҳама</Seg><Seg value="win" cur={result} set={setResult}>Фоида</Seg><Seg value="loss" cur={result} set={setResult}>Минус</Seg></div></div>
-              <div className="flex items-center justify-between gap-2"><span className="text-txt-muted">Самт</span>
-                <div className="flex gap-1"><Seg value="all" cur={side} set={setSide}>Ҳама</Seg><Seg value="BUY" cur={side} set={setSide} mono>BUY</Seg><Seg value="SELL" cur={side} set={setSide} mono>SELL</Seg></div></div>
-              <div className="flex items-center justify-between gap-2"><span className="text-txt-muted">Майдон</span>
+              <div className="flex items-center justify-between gap-2"><span className="text-txt-muted">{t("Натиҷа")}</span>
+                <div className="flex gap-1"><Seg value="all" cur={result} set={setResult}>{t("Ҳама")}</Seg><Seg value="win" cur={result} set={setResult}>{t("Фоида")}</Seg><Seg value="loss" cur={result} set={setResult}>{t("Минус")}</Seg></div></div>
+              <div className="flex items-center justify-between gap-2"><span className="text-txt-muted">{t("Самт")}</span>
+                <div className="flex gap-1"><Seg value="all" cur={side} set={setSide}>{t("Ҳама")}</Seg><Seg value="BUY" cur={side} set={setSide} mono>BUY</Seg><Seg value="SELL" cur={side} set={setSide} mono>SELL</Seg></div></div>
+              <div className="flex items-center justify-between gap-2"><span className="text-txt-muted">{t("Майдон")}</span>
                 <InAppSelect<Scope> id="drawer-scope" value={scope} mono={false} align="right" onChange={setScope}
-                  options={[{ value: 'all', label: 'Ҳама' }, { value: 'note', label: 'Заметка' }, { value: 'psych', label: 'Ҳолат' }, { value: 'tag', label: 'Тег' }]} buttonClass="px-2 py-0.5 text-[11px]" /></div>
-              <div className="flex justify-end"><button type="button" onClick={reset} className="text-txt-secondary transition-colors hover:text-emerald">Тоза кардан</button></div>
+                  options={[{ value: 'all', label: t("Ҳама") }, { value: 'note', label: t("Заметка") }, { value: 'psych', label: t("Ҳолат") }, { value: 'tag', label: t("Тег") }]} buttonClass="px-2 py-0.5 text-[11px]" /></div>
+              <div className="flex justify-end"><button type="button" onClick={reset} className="text-txt-secondary transition-colors hover:text-emerald">{t("Тоза кардан")}</button></div>
             </div>
           )}
         </div>
@@ -101,9 +102,9 @@ export function TradesDrawer() {
           {!list.length && !offloaded.length ? (
             <div className="flex flex-col items-center justify-center gap-2.5 p-6 text-center">
               {hasFilters ? <SearchX className="h-6 w-6 text-txt-muted" strokeWidth={1.5} /> : <Inbox className="h-6 w-6 text-txt-muted" strokeWidth={1.5} />}
-              <p className="text-xs text-txt-secondary">{hasFilters ? 'Сабт ёфт нашуд' : `Барои ${s.activePair} сабт нест`}</p>
+              <p className="text-xs text-txt-secondary">{hasFilters ? t("Сабт ёфт нашуд") : t('Барои {pair} сабт нест', { pair: s.activePair })}</p>
               <button type="button" onClick={hasFilters ? reset : () => s.set({ newTradeOpen: true })} className="rounded-ctl border border-hairline px-3 py-1.5 text-[11px] text-emerald transition-colors hover:border-emerald">
-                {hasFilters ? 'Тоза кардан' : '+ Сабти аввал'}
+                {hasFilters ? t("Тоза кардан") : t("+ Сабти аввал")}
               </button>
             </div>
           ) : (
@@ -112,7 +113,7 @@ export function TradesDrawer() {
                 <div key={day}>
                   <div className="flex items-center justify-between border-b border-hairline bg-canvas px-4 py-2 font-mono text-[10px] tracking-wide">
                     <span className={day === today ? 'font-medium text-txt-primary' : 'text-txt-muted'}>{fmtDateHeader(items[0]!.opened_at, tz)}</span>
-                    {day === today && <span className="font-sans text-[10px] font-medium text-emerald">Имрӯз</span>}
+                    {day === today && <span className="font-sans text-[10px] font-medium text-emerald">{t("Имрӯз")}</span>}
                   </div>
                   {items.map((t) => {
                     const active = t.id === s.selectedTradeId;
@@ -145,7 +146,7 @@ export function TradesDrawer() {
               {offloaded.length > 0 && (
                 <>
                   <div className="flex items-center gap-1.5 border-b border-hairline bg-canvas px-4 py-2 font-mono text-[10px] tracking-wide text-txt-muted">
-                    <Smartphone className="h-3 w-3" strokeWidth={1.5} /> <span>АРХИВ ДАР ТЕЛЕФОН</span>
+                    <Smartphone className="h-3 w-3" strokeWidth={1.5} /> <span>{t("АРХИВ ДАР ТЕЛЕФОН")}</span>
                   </div>
                   {offloaded.map((o) => (
                     <div key={o.trade_id} className="border-b border-hairline px-4 py-2.5 opacity-70">

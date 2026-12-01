@@ -6,6 +6,7 @@ import {
 } from '@tj/shared';
 import { getInstrument } from './market/catalog';
 import { yahooQuote } from './market/yahoo';
+import { cryptoTicker } from './market/crypto';
 import { candlesAroundTrade } from './market/candles';
 import { srv } from './supabase/server';
 import { embed, toPgVector } from './ai/embeddings';
@@ -26,9 +27,20 @@ export async function quoteUsdRate(inst: Instrument): Promise<number | undefined
   } catch { return undefined; }
 }
 
-export async function buildTradeRow(userId: string, input: TradeCreate, extra: Record<string, unknown> = {}) {
-  const inst = await getInstrument(input.pair);
+/** Нархи ҷории бозор (OKX/Gate.io барои крипто, Yahoo барои дигарон) */
+export async function livePrice(inst: Instrument): Promise<number> {
+  try {
+    const q = inst.provider === 'okx_swap' ? await cryptoTicker(inst.upstream_symbol) : await yahooQuote(inst.upstream_symbol);
+    if (q.price > 0) return q.price;
+  } catch { /* поён */ }
+  throw new HttpError(502, 'Нархи ҷорӣ дастнорас аст — нархи даромадро дастӣ ворид кунед');
+}
+
+export async function buildTradeRow(userId: string, rawInput: TradeCreate, extra: Record<string, unknown> = {}) {
+  const inst = await getInstrument(rawInput.pair);
   if (!inst) throw new HttpError(404, 'Асбоб ёфт нашуд. Аввал онро аз ҷустуҷӯ интихоб кунед');
+  // Нархи даромад гузошта нашуда бошад → нархи ҳозираи бозор
+  const input = { ...rawInput, entry_price: rawInput.entry_price ?? (await livePrice(inst)) };
   const rate = await quoteUsdRate(inst);
   const m = {
     symbol: inst.symbol, asset_class: inst.asset_class, contract_size: Number(inst.contract_size),
