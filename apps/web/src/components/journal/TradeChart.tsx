@@ -32,12 +32,12 @@ export function TradeChart({ candles, trade, decimals, showLevels, visibleCount,
       grid: { vertLines: { color: '#1A1E26' }, horzLines: { color: '#1A1E26' } },
       crosshair: { mode: CrosshairMode.Hidden },
       rightPriceScale: { borderColor: '#22262F', scaleMargins: { top: 0.14, bottom: 0.14 } },
-      timeScale: { borderColor: '#22262F', timeVisible: true, secondsVisible: false, rightOffset: 3 },
+      timeScale: { borderColor: '#22262F', timeVisible: true, secondsVisible: false, rightOffset: 6 },
       handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
       handleScale: { axisPressedMouseMove: true, mouseWheel: true, pinch: true },
       width: el.clientWidth, height: el.clientHeight,
     });
-    series.current = c.addCandlestickSeries({ upColor: '#3ECF8E', downColor: '#E05A5A', borderUpColor: '#3ECF8E', borderDownColor: '#E05A5A', wickUpColor: '#3ECF8E', wickDownColor: '#E05A5A' });
+    series.current = c.addCandlestickSeries({ upColor: '#3ECF8E', downColor: '#E05A5A', borderUpColor: '#3ECF8E', borderDownColor: '#E05A5A', wickUpColor: '#3ECF8E', wickDownColor: '#E05A5A', priceLineVisible: false });
     chart.current = c;
 
     let down: { x: number; y: number; t: number } | null = null;
@@ -87,7 +87,7 @@ export function TradeChart({ candles, trade, decimals, showLevels, visibleCount,
       if (reachedEntry) markers.push({ time: vis[ei]!.time as UTCTimestamp, position: buy ? 'belowBar' : 'aboveBar', color: buy ? '#3ECF8E' : '#E05A5A', shape: buy ? 'arrowUp' : 'arrowDown', text: trade.direction });
       if (reachedExit && xi !== ei) markers.push({ time: vis[xi]!.time as UTCTimestamp, position: buy ? 'aboveBar' : 'belowBar', color: trade.pnl >= 0 ? '#3ECF8E' : '#E05A5A', shape: 'circle', text: 'EXIT' });
       if (showLevels) {
-        const mk = (price: number | null, color: string, title: string, style: LineStyle) => { if (price != null) lines.current.push(s.createPriceLine({ price, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true, title })); };
+        const mk = (price: number | null, color: string, title: string, style: LineStyle) => { if (price != null) lines.current.push(s.createPriceLine({ price, color, lineWidth: 1, lineStyle: style, axisLabelVisible: !compact, title })); };
         mk(trade.sl, '#E05A5A', 'SL', LineStyle.Dashed);
         mk(trade.tp, '#3ECF8E', 'TP', LineStyle.Dashed);
         if (reachedEntry) mk(trade.entry, '#ECEEF2', 'ENTRY', LineStyle.Dotted);
@@ -96,7 +96,7 @@ export function TradeChart({ candles, trade, decimals, showLevels, visibleCount,
     }
     markers.sort((a, b) => (a.time as number) - (b.time as number));
     s.setMarkers(markers);
-  }, [candles, trade, decimals, showLevels, visibleCount]);
+  }, [candles, trade, decimals, showLevels, visibleCount, compact]);
 
   const empty = candles.length === 0;
   useEffect(() => { requestAnimationFrame(() => chart.current?.timeScale().fitContent()); }, [fitKey, empty]);

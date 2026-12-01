@@ -5,7 +5,7 @@ import type { Trade } from '@/store/app';
 import { CountUp } from '../ui/misc';
 
 function Card({ label, value, cls = 'text-txt-primary', tap, big = false, onToggleLevels }: { label: string; value: React.ReactNode; cls?: string; tap?: boolean; big?: boolean; onToggleLevels?: () => void }) {
-  const inner = (<><span className="block font-sans text-[10px] text-txt-secondary">{label}</span><span className={`mt-0.5 block truncate font-medium ${big ? 'text-[15px] font-semibold leading-tight' : 'text-xs'} ${cls}`}>{value}</span></>);
+  const inner = (<><span className="block font-sans text-[10px] text-txt-secondary">{label}</span><span className={`mt-0.5 block truncate font-medium ${big ? 'text-[13px] font-semibold leading-tight sm:text-[15px]' : 'text-[11px] sm:text-xs'} ${cls}`}>{value}</span></>);
   return tap
     ? <button type="button" onClick={onToggleLevels} className="min-w-0 rounded-ctl border border-hairline bg-surface p-2.5 text-left transition-colors hover:border-active">{inner}</button>
     : <div className="min-w-0 rounded-ctl border border-hairline bg-surface p-2.5">{inner}</div>;

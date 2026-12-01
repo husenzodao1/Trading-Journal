@@ -137,7 +137,7 @@ function DiscBox({ label, list, tone }: { label: string; list: StatTrade[]; tone
   );
 }
 
-/** Каҷхаттаи капитал (SVG, бе градиент), тамғаҳои X худкор тунук мешаванд */
+/** Каҷхаттаи капитал (SVG, бе градиент). Тамғаҳои Y дар сутуни алоҳида; тамғаҳои X худкор тунук мешаванд */
 function EquityCurve({ trades, start, tz }: { trades: StatTrade[]; start: number; tz?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<number | null>(null);
@@ -146,37 +146,50 @@ function EquityCurve({ trades, start, tz }: { trades: StatTrade[]; start: number
     let eq = start;
     return [{ v: start, d: chrono[0]?.opened_at ?? new Date().toISOString() }, ...chrono.map((t) => ({ v: (eq += t.pnl), d: t.opened_at }))];
   }, [trades, start]);
-  const W = 1000, H = 240, P = { l: 8, r: 64, t: 12, b: 26 };
   if (pts.length < 2) return <div className="flex h-[210px] items-center justify-center text-xs text-txt-muted sm:h-[240px]">Ҳанӯз савдои басташуда нест</div>;
-  const min = Math.min(...pts.map((p) => p.v)), max = Math.max(...pts.map((p) => p.v)), span = max - min || 1;
-  const x = (i: number) => P.l + (i / (pts.length - 1)) * (W - P.l - P.r);
-  const y = (v: number) => P.t + (1 - (v - min) / span) * (H - P.t - P.b);
-  const path = pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
+  const W = 1000, H = 1000, PAD = 0.06;
+  const lo = Math.min(...pts.map((p) => p.v)), hi = Math.max(...pts.map((p) => p.v));
+  const span = hi - lo || Math.max(1, Math.abs(hi) * 0.01);
+  const min = lo - span * PAD, max = hi + span * PAD;
+  const xf = (i: number) => i / (pts.length - 1);
+  const yf = (v: number) => 1 - (v - min) / (max - min);
+  const path = pts.map((p, i) => `${i ? 'L' : 'M'}${(xf(i) * W).toFixed(1)},${(yf(p.v) * H).toFixed(1)}`).join(' ');
   const up = pts[pts.length - 1]!.v >= start;
-  const maxLabels = 6, every = Math.max(1, Math.ceil((pts.length - 1) / maxLabels));
+  const every = Math.max(1, Math.ceil((pts.length - 1) / 5));
+  const ticks = [hi, (hi + lo) / 2, lo];
   const onMove = (e: React.PointerEvent) => {
     const r = ref.current!.getBoundingClientRect();
-    const rel = ((e.clientX - r.left) / r.width) * W;
-    setHover(Math.max(0, Math.min(pts.length - 1, Math.round(((rel - P.l) / (W - P.l - P.r)) * (pts.length - 1)))));
+    setHover(Math.max(0, Math.min(pts.length - 1, Math.round(((e.clientX - r.left) / r.width) * (pts.length - 1)))));
   };
   const h = hover != null ? pts[hover]! : null;
+  const money = (v: number) => (Math.abs(v) >= 1e5 ? `$${(v / 1000).toFixed(0)}k` : fmtMoney(v).replace('.00', ''));
+  const shortDate = (d: string) => fmtDateShort(d, tz).split(' ').slice(0, 2).join(' ');
   return (
-    <div ref={ref} className="relative h-[210px] w-full sm:h-[240px]" onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-full w-full overflow-visible">
-        {[0, 0.5, 1].map((f) => <line key={f} x1={P.l} x2={W - P.r} y1={P.t + f * (H - P.t - P.b)} y2={P.t + f * (H - P.t - P.b)} stroke="#1A1E26" strokeWidth="1" vectorEffect="non-scaling-stroke" />)}
-        <line x1={P.l} x2={W - P.r} y1={y(start)} y2={y(start)} stroke="#323846" strokeDasharray="4 4" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-        <path d={path} fill="none" stroke={up ? '#3ECF8E' : '#E05A5A'} strokeWidth="1.75" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-        {h && <line x1={x(hover!)} x2={x(hover!)} y1={P.t} y2={H - P.b} stroke="#323846" strokeWidth="1" vectorEffect="non-scaling-stroke" />}
-      </svg>
-      <div className="pointer-events-none absolute inset-0">
-        {[max, (max + min) / 2, min].map((v, i) => <span key={i} className="num absolute right-0 font-mono text-[10px] text-txt-muted" style={{ top: `${((P.t + (i / 2) * (H - P.t - P.b)) / H) * 100}%`, transform: 'translateY(-50%)' }}>{fmtMoney(v).replace('.00', '')}</span>)}
-        {pts.map((p, i) => (i % every === 0 && i > 0) || i === pts.length - 1 ? <span key={i} className="num absolute bottom-0 -translate-x-1/2 whitespace-nowrap font-mono text-[9px] text-txt-muted" style={{ left: `${(x(i) / W) * 100}%` }}>{fmtDateShort(p.d, tz).replace(/ \d{4}$/, '')}</span> : null)}
+    <div className="grid h-[210px] grid-cols-[1fr_56px] grid-rows-[1fr_18px] sm:h-[240px]">
+      <div ref={ref} className="relative min-w-0 touch-pan-y" onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => setHover(null)}>
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
+          {ticks.map((v, i) => <line key={i} x1={0} x2={W} y1={yf(v) * H} y2={yf(v) * H} stroke="#1A1E26" strokeWidth="1" vectorEffect="non-scaling-stroke" />)}
+          <line x1={0} x2={W} y1={yf(start) * H} y2={yf(start) * H} stroke="#323846" strokeDasharray="4 4" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+          <path d={path} fill="none" stroke={up ? '#3ECF8E' : '#E05A5A'} strokeWidth="1.75" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          {h && <line x1={xf(hover!) * W} x2={xf(hover!) * W} y1={0} y2={H} stroke="#323846" strokeWidth="1" vectorEffect="non-scaling-stroke" />}
+        </svg>
         {h && (
-          <div className="absolute z-10 rounded-ctl border border-hairline bg-canvas px-2.5 py-1.5 font-mono text-[11px]" style={{ left: `min(calc(${(x(hover!) / W) * 100}% + 8px), calc(100% - 120px))`, top: `${(y(h.v) / H) * 100}%`, transform: 'translateY(-110%)' }}>
-            <div className="num text-[10px] text-txt-secondary">{fmtDateShort(h.d, tz)}</div>
-            <div className={`num font-semibold ${h.v >= start ? 'text-emerald' : 'text-danger'}`}>{fmtMoney(h.v)}</div>
-          </div>
+          <>
+            <span className="pointer-events-none absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-canvas bg-emerald" style={{ left: `${xf(hover!) * 100}%`, top: `${yf(h.v) * 100}%` }} />
+            <div className="pointer-events-none absolute z-10 rounded-ctl border border-hairline bg-canvas px-2.5 py-1.5 font-mono text-[11px]" style={{ left: `${xf(hover!) * 100}%`, top: `${yf(h.v) * 100}%`, transform: `translate(${xf(hover!) > 0.6 ? 'calc(-100% - 10px)' : '10px'}, -110%)` }}>
+              <div className="num whitespace-nowrap text-[10px] text-txt-secondary">{fmtDateShort(h.d, tz)}</div>
+              <div className={`num font-semibold ${h.v >= start ? 'text-emerald' : 'text-danger'}`}>{fmtMoney(h.v)}</div>
+            </div>
+          </>
         )}
+      </div>
+      <div className="relative">
+        {ticks.map((v, i) => <span key={i} className="num absolute right-0 -translate-y-1/2 font-mono text-[10px] text-txt-muted" style={{ top: `${yf(v) * 100}%` }}>{money(v)}</span>)}
+      </div>
+      <div className="relative">
+        {pts.map((p, i) => ((i % every === 0 && i > 0 && i < pts.length - 1) || i === pts.length - 1 ? (
+          <span key={i} className={`num absolute bottom-0 whitespace-nowrap font-mono text-[9px] text-txt-muted ${i === pts.length - 1 ? '-translate-x-full' : '-translate-x-1/2'}`} style={{ left: `${xf(i) * 100}%` }}>{shortDate(p.d)}</span>
+        ) : null))}
       </div>
     </div>
   );
