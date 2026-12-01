@@ -78,3 +78,8 @@ do $$ begin
   raise exception 'FAIL: anon can read secrets';
 exception when insufficient_privilege then raise notice 'OK private schema hidden'; end $$;
 reset role;
+
+-- 008: нест кардани ҳисоб бо савдоҳои қулфшуда
+select count(*) as trades_before from public.trades where user_id = '11111111-1111-1111-1111-111111111111';
+delete from auth.users where id = '11111111-1111-1111-1111-111111111111';
+select count(*) as trades_after_account_delete from public.trades where user_id = '11111111-1111-1111-1111-111111111111';
