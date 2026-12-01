@@ -7,7 +7,7 @@ import {
 import { getInstrument } from './market/catalog';
 import { yahooQuote } from './market/yahoo';
 import { candlesAroundTrade } from './market/candles';
-import { adminClient } from './supabase/server';
+import { srv } from './supabase/server';
 import { embed, toPgVector } from './ai/embeddings';
 import { HttpError } from './http';
 
@@ -82,8 +82,8 @@ export async function backfillVectors(trade: { id: string; user_id: string; pair
     if (v) patch.note_embedding = toPgVector(v);
   }
   if (Object.keys(patch).length) {
-    const { error } = await adminClient().from('trades').update(patch).eq('id', trade.id);
-    if (error) console.warn('[vector] update', error.message);
+    try { await srv('srv_set_trade_vectors', { p_id: trade.id, p_candle: patch.candle_vector ?? null, p_note: patch.note_embedding ?? null }); }
+    catch (e) { console.warn('[vector] update', (e as Error).message); }
   }
 }
 

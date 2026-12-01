@@ -4,7 +4,7 @@
  */
 import 'server-only';
 import { FEATURED_INSTRUMENTS, categoryOf, instrumentFromOkx, instrumentFromYahoo, type Instrument, type InstrumentCategory } from '@tj/shared';
-import { adminClient } from '../supabase/server';
+import { serverClient } from '../supabase/server';
 import { listCryptoPerps } from './crypto';
 import { yahooSearch } from './yahoo';
 
@@ -16,7 +16,7 @@ function inCategory(i: Instrument, cat?: InstrumentCategory | null) {
 }
 
 export async function featuredList(cat?: InstrumentCategory | null): Promise<SearchItem[]> {
-  const { data } = await adminClient().from('instrument_catalog').select('*').eq('is_featured', true).order('sort_order');
+  const { data } = await serverClient().from('instrument_catalog').select('*').eq('is_featured', true).order('sort_order');
   const list = (data?.length ? data : FEATURED_INSTRUMENTS) as Instrument[];
   return list.filter((i) => inCategory(i, cat)).map((i) => ({ ...i, contract_size: Number(i.contract_size), origin: 'featured' as const }));
 }
@@ -27,7 +27,7 @@ export async function searchInstruments(qRaw: string, cat?: InstrumentCategory |
   const Q = q.toUpperCase().replace(/[^A-Z0-9.^=\-_]/g, '');
 
   const [catalog, crypto, yahoo] = await Promise.allSettled([
-    adminClient().from('instrument_catalog').select('*').or(`symbol.ilike.%${Q}%,display_name.ilike.%${q.replace(/[%,()]/g, '')}%`).limit(30),
+    serverClient().from('instrument_catalog').select('*').or(`symbol.ilike.%${Q}%,display_name.ilike.%${q.replace(/[%,()]/g, '')}%`).limit(30),
     cat && cat !== 'crypto' && cat !== 'featured' ? Promise.resolve([]) : listCryptoPerps(),
     cat === 'crypto' ? Promise.resolve([]) : yahooSearch(q),
   ]);

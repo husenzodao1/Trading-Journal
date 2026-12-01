@@ -4,7 +4,7 @@
  */
 import { createHash } from 'node:crypto';
 import { ok, parseBody, route, HttpError } from '@/lib/http';
-import { adminClient } from '@/lib/supabase/server';
+import { srv } from '@/lib/supabase/server';
 import { ensureInstrument, getInstrument } from '@/lib/market/catalog';
 import { writeCache } from '@/lib/market/candles';
 import { buildTradeRow } from '@/lib/trades';
@@ -18,8 +18,8 @@ export const POST = route(async (req: Request) => {
   const key = req.headers.get('x-sync-key') ?? '';
   if (key.length < 20) throw new HttpError(401, 'Калиди синхронизатсия нодуруст');
   const hash = createHash('sha256').update(key).digest('hex');
-  const admin = adminClient();
-  const { data: prof } = await admin.from('profiles').select('id,default_leverage').eq('sync_api_key_hash', hash).maybeSingle();
+  const profs = await srv<Array<{ id: string; default_leverage: number }>>('srv_mt5_profile', { p_hash: hash });
+  const prof = profs?.[0];
   if (!prof) throw new HttpError(401, 'Калиди синхронизатсия нодуруст');
   const userId = prof.id as string;
   const body = await parseBody(req, Mt5SyncSchema);
@@ -37,14 +37,16 @@ export const POST = route(async (req: Request) => {
   for (const t of body.trades) {
     const inst = await resolve(t.symbol, t.contract_size, t.digits);
     const ticket = `mt5:${t.ticket}`;
-    const { data: existing } = await admin.from('trades').select('id,status,direction,entry_price,sl').eq('user_id', userId).eq('broker_ticket', ticket).maybeSingle();
+    const existing = await srv<{ id: string; status: string; direction: string; entry_price: number; sl: number | null } | null>('srv_mt5_find_trade', { p_user: userId, p_ticket: ticket });
     const net = t.profit != null ? round(t.profit + t.swap - t.commission) : undefined;
 
     if (existing) {
       if (existing.status === 'OPEN' && t.status === 'CLOSED' && t.exit_price != null) {
         const rr = computeRR({ direction: t.direction, entry: Number(existing.entry_price), exit: t.exit_price, sl: existing.sl == null ? null : Number(existing.sl) });
-        const { error } = await admin.rpc('broker_close_trade', { p_user: userId, p_ticket: ticket, p_exit: t.exit_price, p_closed_at: new Date(t.closed_at ?? Date.now()).toISOString(), p_pnl: net ?? 0, p_rr: rr, p_commission: t.commission, p_swap: t.swap });
-        if (!error) closed++;
+        try {
+          await srv('srv_mt5_close', { p_user: userId, p_ticket: ticket, p_exit: t.exit_price, p_closed_at: new Date(t.closed_at ?? Date.now()).toISOString(), p_pnl: net ?? 0, p_rr: rr, p_commission: t.commission, p_swap: t.swap });
+          closed++;
+        } catch (e) { console.warn('[mt5] close', (e as Error).message); }
       } else skipped++;
       continue;
     }
@@ -55,9 +57,9 @@ export const POST = route(async (req: Request) => {
       note: '', mood: null, tags: [], discipline_rules: [], screenshot_paths: [],
     }, { broker_ticket: ticket, source: 'mt5' });
     if (net != null && t.status === 'CLOSED') row.pnl = net;
-    const { error } = await admin.from('trades').insert(row);
-    if (error && error.code !== '23505') throw error;
-    if (!error) inserted++;
+    const now = new Date().toISOString();
+    const ok = await srv<boolean>('srv_mt5_insert_trade', { p_row: { ...row, id: crypto.randomUUID(), is_locked: false, created_at: now, updated_at: now } });
+    if (ok) inserted++; else skipped++;
   }
 
   let bars = 0;
@@ -67,6 +69,6 @@ export const POST = route(async (req: Request) => {
     await writeCache(inst.symbol, c.timeframe, `mt5:${userId}`, candles);
     bars += candles.length;
   }
-  await admin.from('user_activity_logs').insert({ user_id: userId, event_type: 'mt5_sync', metadata: { inserted, closed, skipped, bars, account: body.account ?? null } });
+  await srv('srv_log', { p_user: userId, p_event: 'mt5_sync', p_meta: { inserted, closed, skipped, bars, account: body.account ?? null } });
   return ok({ inserted, closed, skipped, bars });
 });

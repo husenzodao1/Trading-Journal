@@ -58,3 +58,23 @@ select pair, pnl from public.offloaded_trades;
 select count(*) as remaining from public.trades;
 reset role;
 select public.prune_regenerable_data(1000);
+
+-- 007: функсияҳои серверӣ бе service_role
+insert into private.app_secrets values ('server_rpc_secret', 'test-secret-0123456789-0123456789-xyz') on conflict (key) do update set value = excluded.value;
+set role anon;
+select count(*) as anon_catalog_read from public.instrument_catalog;
+do $$ begin
+  perform public.srv_upsert_candles('wrong-secret-0123456789-0123456789', '[]'::jsonb);
+  raise exception 'FAIL: wrong secret accepted';
+exception when sqlstate '42501' then raise notice 'OK wrong secret rejected'; end $$;
+select public.srv_upsert_candles('test-secret-0123456789-0123456789-xyz', '[{"symbol":"BTCUSDT","timeframe":"M15","source":"okx","ts":1000,"open":1,"high":2,"low":0.5,"close":1.5,"volume":10}]'::jsonb) as candles_written;
+select public.srv_upsert_instrument('test-secret-0123456789-0123456789-xyz', '{"symbol":"pepeusdt","display_name":"PEPE","asset_class":"crypto_perp","provider":"okx_swap","upstream_symbol":"PEPE-USDT-SWAP","contract_size":1,"decimals":7}'::jsonb);
+select symbol, decimals from public.instrument_catalog where symbol = 'PEPEUSDT';
+select public.srv_mt5_insert_trade('test-secret-0123456789-0123456789-xyz', jsonb_build_object('id', gen_random_uuid(), 'user_id', '11111111-1111-1111-1111-111111111111', 'broker_ticket', 'mt5:42', 'source','mt5','pair','XAUUSD','direction','BUY','timeframe','M15','entry_price',2650,'lot',0.5,'leverage',500,'margin',0,'commission',0,'swap',0,'pnl',0,'rr',0,'status','OPEN','opened_at', now(),'session','London','note','','tags','{}','discipline_rules','[]','discipline_score',0,'screenshot_paths','{}','is_locked',false,'created_at',now(),'updated_at',now())) as mt5_inserted;
+select (public.srv_mt5_find_trade('test-secret-0123456789-0123456789-xyz', '11111111-1111-1111-1111-111111111111', 'mt5:42'))->>'status' as mt5_status;
+select public.srv_maintain('test-secret-0123456789-0123456789-xyz', 10)->'pruned' is not null as maintain_ran;
+do $$ begin
+  perform * from private.app_secrets;
+  raise exception 'FAIL: anon can read secrets';
+exception when insufficient_privilege then raise notice 'OK private schema hidden'; end $$;
+reset role;

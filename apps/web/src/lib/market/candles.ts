@@ -9,7 +9,7 @@ import {
   TF_SECONDS, bestAvailableTf, YAHOO_INTERVAL, YAHOO_MAX_DAYS, TIP_REFRESH_SEC, aggregateCandles,
   type Candle, type Timeframe, type Instrument,
 } from '@tj/shared';
-import { adminClient } from '../supabase/server';
+import { serverClient, srv } from '../supabase/server';
 import { cryptoKlines } from './crypto';
 import { yahooChart } from './yahoo';
 import { getInstrument } from './catalog';
@@ -35,7 +35,7 @@ async function fetchUpstream(inst: Instrument, tf: Timeframe, start: number, end
 }
 
 async function readCache(symbol: string, tf: Timeframe, source: string, start: number, end: number) {
-  const { data, error } = await adminClient()
+  const { data, error } = await serverClient()
     .from('candles_cache')
     .select('ts,open,high,low,close,volume,fetched_at')
     .eq('symbol', symbol).eq('timeframe', tf).eq('source', source)
@@ -51,8 +51,8 @@ export async function writeCache(symbol: string, tf: Timeframe, source: string, 
   const nowIso = new Date().toISOString();
   const rows = candles.map((c) => ({ symbol, timeframe: tf, source, ts: c.time, open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume ?? 0, fetched_at: nowIso }));
   for (let i = 0; i < rows.length; i += 500) {
-    const { error } = await adminClient().from('candles_cache').upsert(rows.slice(i, i + 500), { onConflict: 'symbol,timeframe,source,ts' });
-    if (error) console.error('[candles] cache write', error.message);
+    try { await srv('srv_upsert_candles', { p_rows: rows.slice(i, i + 500) }); }
+    catch (e) { console.error('[candles] cache write', (e as Error).message); }
   }
 }
 
