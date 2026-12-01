@@ -1,5 +1,6 @@
 package com.journal.app.ui.components
 
+import com.journal.app.i18n.tr
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -61,6 +62,7 @@ import com.journal.app.ui.theme.C
 import com.journal.app.ui.theme.R2
 import com.journal.app.ui.theme.T
 import kotlin.math.pow
+import androidx.compose.animation.core.animateFloat
 
 /** Ҳамвор: сатҳ + ҳошияи 1dp, бе соя (elevation = 0) */
 fun Modifier.surface(radius: Dp = R2.Card, bg: Color = C.Surface, border: Color = C.Hairline) =
@@ -127,7 +129,7 @@ fun ChipStrip(placeholder: String, plusIcon: ImageVector, readOnly: Boolean = fa
         LazyRow(Modifier.weight(1f), state = rememberLazyListState(), horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(vertical = 2.dp), content = content)
         if (!readOnly && onAdd != null) {
             if (adding) InlineAdder(placeholder, onDone = { v -> adding = false; if (v.isNotBlank()) onAdd(v.trim()) })
-            else IconBtn(plusIcon, "Илова", size = 14.dp, modifier = Modifier.padding(start = 4.dp)) { adding = true }
+            else IconBtn(plusIcon, tr("Илова"), size = 14.dp, modifier = Modifier.padding(start = 4.dp)) { adding = true }
         }
     }
 }
@@ -163,9 +165,12 @@ fun Field(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifi
 fun Label(text: String) = Text(text, style = T.sans(11, color = C.TextSecondary), modifier = Modifier.padding(bottom = 5.dp))
 
 @Composable
-fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    Box(modifier.clip(RoundedCornerShape(R2.Ctl)).background(if (enabled) C.Emerald else C.Emerald.copy(alpha = 0.5f)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp), contentAlignment = Alignment.Center) {
-        Text(text, style = T.sans(12, FontWeight.SemiBold, C.Canvas))
+fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, busy: Boolean = false, onClick: () -> Unit) {
+    Box(modifier.clip(RoundedCornerShape(R2.Ctl)).background(if (enabled && !busy) C.Emerald else C.Emerald.copy(alpha = 0.5f)).clickable(enabled = enabled && !busy, onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp), contentAlignment = Alignment.Center) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            if (busy) Spinner(12.dp, C.Canvas)
+            Text(text, style = T.sans(12, FontWeight.SemiBold, C.Canvas))
+        }
     }
 }
 
@@ -200,4 +205,24 @@ fun RowScope.KpiCard(label: String, value: Double, format: (Double) -> String, c
         CountUpText(value, format, T.mono(18, FontWeight.SemiBold, color), key)
         Text(sub, style = T.mono(11, color = C.TextMuted))
     }
+}
+
+/** Нишонаи боркунӣ/сабт: камони даврзананда (барои ҳар амали сабт ва боркунӣ) */
+@Composable
+fun Spinner(size: Dp = 14.dp, color: Color = C.Emerald, stroke: Dp = 1.5.dp, modifier: Modifier = Modifier) {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "sp")
+    val a by t.animateFloat(0f, 360f, androidx.compose.animation.core.infiniteRepeatable(tween(800, easing = androidx.compose.animation.core.LinearEasing)), label = "a")
+    Canvas(modifier.size(size)) {
+        val w = stroke.toPx()
+        drawArc(color.copy(alpha = 0.18f), 0f, 360f, false, Offset(w / 2, w / 2), Size(this.size.width - w, this.size.height - w), style = Stroke(w))
+        drawArc(color, a, 100f, false, Offset(w / 2, w / 2), Size(this.size.width - w, this.size.height - w), style = Stroke(w, cap = StrokeCap.Round))
+    }
+}
+
+/** Нуқтаи чашмакзананда (чати ҳанӯз ҷавобдиҳанда) */
+@Composable
+fun PulseDot(color: Color = C.TextSecondary, size: Dp = 7.dp) {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "pd")
+    val a by t.animateFloat(0.25f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(700), androidx.compose.animation.core.RepeatMode.Reverse), label = "a")
+    Box(Modifier.size(size).clip(RoundedCornerShape(50)).background(color.copy(alpha = a)))
 }

@@ -8,9 +8,9 @@ import kotlin.math.abs
 
 /** Форматкунии тоҷикӣ: санаҳо ва рақамҳо */
 object Fmt {
-    val MONTHS = listOf("Январ", "Феврал", "Март", "Апрел", "Май", "Июн", "Июл", "Август", "Сентябр", "Октябр", "Ноябр", "Декабр")
-    val MONTHS_SHORT = listOf("Янв", "Фев", "Мар", "Апр", "Май", "Июн", "Июл", "Авг", "Сен", "Окт", "Ноя", "Дек")
-    val WEEKDAYS_MINI = listOf("Дш", "Сш", "Чш", "Пш", "Ҷм", "Шн", "Яш")
+    val MONTHS get() = com.journal.app.i18n.I18n.months
+    val MONTHS_SHORT get() = com.journal.app.i18n.I18n.monthsShort
+    val WEEKDAYS_MINI get() = com.journal.app.i18n.I18n.weekdaysMini
 
     fun zone(tz: String?): ZoneId = runCatching { ZoneId.of(tz ?: "Asia/Dushanbe") }.getOrDefault(ZoneId.of("Asia/Dushanbe"))
     fun zdt(iso: String, tz: String?): ZonedDateTime = Instant.parse(iso).atZone(zone(tz))

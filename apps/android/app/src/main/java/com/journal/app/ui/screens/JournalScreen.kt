@@ -40,8 +40,10 @@ import com.journal.app.domain.Fmt
 import com.journal.app.domain.MathInput
 import com.journal.app.domain.TradeMath
 import com.journal.app.ui.AppViewModel
+import com.journal.app.i18n.tr
+import com.journal.app.ui.components.Spinner
 import com.journal.app.ui.chart.ChartTrade
-import com.journal.app.ui.chart.ChartWebView
+import com.journal.app.ui.chart.NativeChart
 import com.journal.app.ui.chart.TapEvent
 import com.journal.app.ui.components.CountUpText
 import com.journal.app.ui.components.Ic
@@ -86,7 +88,7 @@ fun JournalScreen(vm: AppViewModel) {
                 val to = trade?.let { if (live) System.currentTimeMillis() / 1000 else (Fmt.epoch(it.closedAt ?: it.openedAt) + sec * 30) }
                 val r = vm.journal.candles(vm.activePair, vm.timeframe, from, to)
                 candles = r.candles; decimals = r.decimals; error = null
-            } catch (e: Exception) { if (candles.isEmpty()) error = e.message ?: "Хатогӣ" }
+            } catch (e: Exception) { if (candles.isEmpty()) error = e.message ?: tr("Хатогӣ") }
             loading = false
             if (!live) break
             delay(30_000)
@@ -109,15 +111,16 @@ fun JournalScreen(vm: AppViewModel) {
 
     val chartCard: @Composable (Modifier) -> Unit = { mod ->
         Box(mod.then(if (fs) Modifier else Modifier.padding(horizontal = 12.dp).surface()).background(C.Surface)) {
-            if (candles.isNotEmpty()) ChartWebView(candles, chartTrade, decimals, levels, if (replayOn) count else null, "${trade?.id}-${vm.timeframe}-$fs", onTap = { e ->
+            if (candles.isNotEmpty()) NativeChart(candles, chartTrade, decimals, levels, if (replayOn) count else null, "${vm.activePair}-${trade?.id}-${vm.timeframe}-$fs", tz = vm.tz, onTap = { e ->
                 if (e.near) levels = true
                 pill = e
             }, modifier = Modifier.fillMaxSize())
-            if (loading && candles.isEmpty()) Text("…", style = T.sans(12, color = C.TextMuted), modifier = Modifier.align(Alignment.Center))
-            if (!loading && candles.isEmpty()) Text(error ?: "Барои ин давра шамъ нест", style = T.sans(12, color = C.TextMuted), modifier = Modifier.align(Alignment.Center).padding(24.dp))
-            // Канори чапи 24dp — барои кашидани drawer аз болои чарт
-            Box(Modifier.width(24.dp).fillMaxHeight())
-            IconBtn(if (fs) Ic.Minimize2 else Ic.Maximize2, if (fs) "Хурд кардан" else "Калон кардан", size = 16.dp, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)) { vm.chartFullscreen = !fs }
+            if (loading && candles.isEmpty()) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                Spinner(18.dp); Text(tr("Боркунии чарт…"), style = T.sans(11, color = C.TextMuted), modifier = Modifier.padding(top = 8.dp))
+            }
+            if (loading && candles.isNotEmpty()) Spinner(12.dp, C.TextMuted, 1.2.dp, Modifier.align(Alignment.TopStart).padding(10.dp))
+            if (!loading && candles.isEmpty()) Text(error ?: tr("Барои ин давра шамъ нест"), style = T.sans(12, color = C.TextMuted), modifier = Modifier.align(Alignment.Center).padding(24.dp))
+            IconBtn(if (fs) Ic.Minimize2 else Ic.Maximize2, if (fs) tr("Хурд кардан") else tr("Калон кардан"), size = 16.dp, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)) { vm.chartFullscreen = !fs }
             pill?.let { p -> TapPill(p, trade, decimals, tz, levels || p.near) { pill = null; levels = false } }
             if (vm.similarityOpen && trade != null) SimilarityPopup(vm, trade, Modifier.align(Alignment.TopEnd).padding(top = 36.dp, end = 8.dp))
         }
@@ -133,9 +136,9 @@ fun JournalScreen(vm: AppViewModel) {
             chartCard(Modifier.height(if (fs) 600.dp else 230.dp).fillMaxWidth())
             Column(Modifier.padding(12.dp).fillMaxWidth().surface().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.size(48.dp).surface(R2.Card, C.Canvas), contentAlignment = Alignment.Center) { Icon(Ic.CandlestickChart, null, tint = C.TextSecondary, modifier = Modifier.size(24.dp)) }
-                Text("Барои ин асбоб ҳанӯз сабт нест", style = T.sans(13, FontWeight.SemiBold), modifier = Modifier.padding(top = 8.dp))
-                Text("Аввалин савдои худро илова кунед, то омор ва таҳлил фаъол шаванд.", style = T.sans(12, color = C.TextSecondary))
-                PrimaryButton("+ Сабти аввал", Modifier.padding(top = 10.dp)) { vm.newTradeOpen = true }
+                Text(tr("Барои ин асбоб ҳанӯз сабт нест"), style = T.sans(13, FontWeight.SemiBold), modifier = Modifier.padding(top = 8.dp))
+                Text(tr("Аввалин савдои худро илова кунед, то омор ва таҳлил фаъол шаванд."), style = T.sans(12, color = C.TextSecondary))
+                PrimaryButton(tr("+ Сабти аввал"), Modifier.padding(top = 10.dp)) { vm.newTradeOpen = true }
             }
         }
         return
@@ -145,7 +148,10 @@ fun JournalScreen(vm: AppViewModel) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ControlStrip(vm, trade, pairTrades, replayOn, playing, speed, count, candles, chartTrade, inst?.let { AssetClass.of(it.assetClass) }, inst?.contractSize ?: 1.0, { replayOn = it.first; playing = it.second; count = it.third }, { speed = it })
-        MetricGrid(trade, decimals) { if (levels) { levels = false; pill = null } else { levels = true; pill = TapEvent(null, true) } }
+        // Савдои кушода: PnL ва R:R-и зинда аз нархи охирини шамъ
+        val livePx = if (trade.status == "OPEN" && trade.exitPrice == null) candles.lastOrNull()?.close else null
+        val liveM = livePx?.let { px -> com.journal.app.domain.MathInput(trade.pair, com.journal.app.domain.AssetClass.of(inst?.assetClass), inst?.contractSize ?: 1.0, trade.direction == "BUY", trade.entryPrice, px, trade.sl, trade.lot, trade.leverage, trade.commission, trade.swap) }
+        MetricGrid(trade, decimals, livePx, liveM?.let(com.journal.app.domain.TradeMath::netPnl), liveM?.let { com.journal.app.domain.TradeMath.rr(it.buy, it.entry, it.exit, it.sl) }) { if (levels) { levels = false; pill = null } else { levels = true; pill = TapEvent(null, true) } }
         chartCard(Modifier.height(230.dp).fillMaxWidth())
         Spacer(Modifier.height(12.dp))
         NoteCard(vm, trade, editable = vm.isEditable(trade) && archivedT == null)
@@ -161,15 +167,15 @@ private fun ControlStrip(
     val tz = vm.tz
     fun nav(d: Int) { if (list.size > 1) { val i = list.indexOfFirst { it.id == t.id }.coerceAtLeast(0); vm.select(list[(i + d + list.size) % list.size].id) } }
     Row(Modifier.fillMaxWidth().background(C.Surface).hairlineBottom().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconBtn(Ic.ChevronLeft, "Пешина", size = 16.dp) { nav(1) }
+        IconBtn(Ic.ChevronLeft, tr("Пешина"), size = 16.dp) { nav(1) }
         Column(Modifier.widthIn(min = 92.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row { Text(t.direction, style = T.mono(11, FontWeight.SemiBold, if (t.buy) C.Emerald else C.Danger)); Text(" ${Fmt.time(t.openedAt, tz)}", style = T.mono(11)) }
             Text(Fmt.dateShort(t.openedAt, tz), style = T.mono(10, color = C.TextSecondary))
         }
-        IconBtn(Ic.ChevronRight, "Баъдина", size = 16.dp) { nav(-1) }
+        IconBtn(Ic.ChevronRight, tr("Баъдина"), size = 16.dp) { nav(-1) }
         Spacer(Modifier.weight(1f))
         InAppSelect(vm.timeframe, TFS.map { it to it }, { vm.timeframe = it }, textColor = C.Emerald)
-        IconBtn(Ic.ScanSearch, "Монандӣ", tint = if (vm.similarityOpen) C.Emerald else C.TextSecondary, size = 16.dp, modifier = Modifier.padding(start = 6.dp)) { vm.similarityOpen = !vm.similarityOpen }
+        IconBtn(Ic.ScanSearch, tr("Монандӣ"), tint = if (vm.similarityOpen) C.Emerald else C.TextSecondary, size = 16.dp, modifier = Modifier.padding(start = 6.dp)) { vm.similarityOpen = !vm.similarityOpen }
         if (replayOn && ct != null) {
             val vis = candles.take(count)
             val last = vis.lastOrNull()
@@ -179,11 +185,11 @@ private fun ControlStrip(
                 else -> TradeMath.grossPnl(MathInput(t.pair, ac ?: AssetClass.STOCK, cs, t.buy, t.entryPrice, last.close, t.sl, t.lot, t.leverage))
             }
             Text(Fmt.money(pnl, true), style = T.mono(11, FontWeight.SemiBold, if (pnl > 0) C.Emerald else if (pnl < 0) C.Danger else C.TextSecondary), modifier = Modifier.padding(start = 6.dp))
-            IconBtn(Ic.StepForward, "Қадам", size = 14.dp) { setReplay(Triple(true, false, (count + 1).coerceAtMost(candles.size))) }
+            IconBtn(Ic.StepForward, tr("Қадам"), size = 14.dp) { setReplay(Triple(true, false, (count + 1).coerceAtMost(candles.size))) }
             Text("${speed}x", style = T.mono(11, color = C.TextSecondary), modifier = Modifier.padding(horizontal = 2.dp).tap { setSpeed(if (speed == 1) 2 else 1) })
-            IconBtn(Ic.RotateCcw, "Аз нав", size = 14.dp) { setReplay(Triple(false, false, 0)) }
+            IconBtn(Ic.RotateCcw, tr("Аз нав"), size = 14.dp) { setReplay(Triple(false, false, 0)) }
         }
-        IconBtn(if (playing) Ic.Pause else Ic.Play, "Такрор", tint = C.Emerald, size = 16.dp) {
+        IconBtn(if (playing) Ic.Pause else Ic.Play, tr("Такрор"), tint = C.Emerald, size = 16.dp) {
             if (ct == null || candles.isEmpty()) return@IconBtn
             if (replayOn) setReplay(Triple(true, !playing, count))
             else { val ei = candles.indexOfLast { it.time <= ct.openedAt }; setReplay(Triple(true, true, (ei - 10).coerceAtLeast(5))); vm.telemetry.log("chart_replay", t.pair, t.id) }
@@ -192,21 +198,22 @@ private fun ControlStrip(
 }
 
 @Composable
-private fun MetricGrid(t: TradeDto, dec: Int, onLevels: () -> Unit) {
-    val win = t.pnl >= 0
+private fun MetricGrid(t: TradeDto, dec: Int, livePx: Double?, livePnl: Double?, liveRr: Double?, onLevels: () -> Unit) {
+    val pnl = livePnl ?: t.pnl; val rr = liveRr ?: t.rr
+    val win = pnl >= 0
     val p = { v: Double -> Fmt.price(v, dec) }
     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Metric("Даромад", t.entryPrice, p, C.TextPrimary, onLevels)
-            Metric("Баромад", t.exitPrice, p, C.TextPrimary, onLevels)
+            Metric(tr("Даромад"), t.entryPrice, p, C.TextPrimary, onLevels)
+            Metric(if (livePx != null) tr("Ҷорӣ") else tr("Баромад"), t.exitPrice ?: livePx, p, if (livePx != null) C.Amber else C.TextPrimary, onLevels)
             Metric("Stop-Loss", t.sl, p, C.Danger, onLevels)
             Metric("Take-Profit", t.tp, p, C.Emerald, onLevels)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Metric("Ҳаҷм", t.lot, { String.format(java.util.Locale.US, "%.2f", it) }, C.TextSecondary)
-            Metric("Плечо", t.leverage.toDouble(), { "1:${it.toInt()}" }, C.TextSecondary)
-            Metric("R:R", t.rr, { Fmt.rr(it) }, if (win) C.Emerald else C.Danger, big = true)
-            Metric("PnL", t.pnl, { Fmt.money(it, true) }, if (win) C.Emerald else C.Danger, big = true)
+            Metric(tr("Ҳаҷм"), t.lot, { String.format(java.util.Locale.US, "%.2f", it) }, C.TextSecondary)
+            Metric(tr("Плечо"), t.leverage.toDouble(), { "1:${it.toInt()}" }, C.TextSecondary)
+            Metric("R:R", rr, { Fmt.rr(it) }, if (win) C.Emerald else C.Danger, big = true)
+            Metric(if (livePnl != null) "PnL ●" else "PnL", pnl, { Fmt.money(it, true) }, if (win) C.Emerald else C.Danger, big = true)
         }
     }
 }
@@ -224,10 +231,10 @@ private fun androidx.compose.foundation.layout.RowScope.Metric(label: String, v:
 private fun TapPill(p: TapEvent, t: TradeDto?, dec: Int, tz: String, showLevels: Boolean, onClose: () -> Unit) {
     Column(Modifier.padding(10.dp).widthIn(max = 300.dp).surface(R2.Ctl, C.Canvas.copy(alpha = 0.95f)).padding(horizontal = 12.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val title = p.bar?.let { "${if (showLevels && t != null) t.direction else "Шамъ"} ${Fmt.timeEpoch(it.time, tz)}" } ?: "Сатҳҳои савдо"
+            val title = p.bar?.let { "${if (showLevels && t != null) t.direction else tr("Шамъ")} ${Fmt.timeEpoch(it.time, tz)}" } ?: tr("Сатҳҳои савдо")
             Text(title, style = T.sans(10, FontWeight.Medium, C.Emerald), modifier = Modifier.weight(1f, fill = false))
             Spacer(Modifier.width(16.dp))
-            IconBtn(Ic.X, "Пӯшидан", size = 14.dp, onClick = onClose)
+            IconBtn(Ic.X, tr("Пӯшидан"), size = 14.dp, onClick = onClose)
         }
         val parts = buildList {
             p.bar?.let { add("O" to Fmt.price(it.open, dec)); add("H" to Fmt.price(it.high, dec)); add("L" to Fmt.price(it.low, dec)); add("C" to Fmt.price(it.close, dec)) }
@@ -247,14 +254,14 @@ private fun SimilarityPopup(vm: AppViewModel, t: TradeDto, modifier: Modifier) {
     }
     Column(modifier.width(280.dp).heightIn(max = 320.dp).surface()) {
         Row(Modifier.fillMaxWidth().hairlineBottom().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Ic.ScanSearch, null, tint = C.Emerald, modifier = Modifier.size(14.dp)); Text("  Монандӣ", style = T.sans(12, FontWeight.SemiBold), modifier = Modifier.weight(1f))
-            IconBtn(Ic.X, "Пӯшидан", size = 14.dp) { vm.similarityOpen = false }
+            Icon(Ic.ScanSearch, null, tint = C.Emerald, modifier = Modifier.size(14.dp)); Text(tr("  Монандӣ"), style = T.sans(12, FontWeight.SemiBold), modifier = Modifier.weight(1f))
+            IconBtn(Ic.X, tr("Пӯшидан"), size = 14.dp) { vm.similarityOpen = false }
         }
         Column(Modifier.verticalScroll(rememberScrollState())) {
             when {
                 err != null -> Text(err!!, style = T.sans(12, color = C.TextMuted), modifier = Modifier.padding(16.dp))
                 items == null -> Text("…", style = T.sans(12, color = C.TextMuted), modifier = Modifier.padding(16.dp))
-                items!!.isEmpty() -> Text("Ҳанӯз савдоҳои монанд нест", style = T.sans(12, color = C.TextMuted), modifier = Modifier.padding(16.dp))
+                items!!.isEmpty() -> Text(tr("Ҳанӯз савдоҳои монанд нест"), style = T.sans(12, color = C.TextMuted), modifier = Modifier.padding(16.dp))
                 else -> items!!.forEach { SimilarRow(it, vm.tz) { vm.similarityOpen = false; vm.select(it.id) } }
             }
         }

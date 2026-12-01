@@ -99,7 +99,6 @@ class JournalRepository @Inject constructor(private val api: ApiClient, private 
     suspend fun quote(symbol: String) = runCatching { api.quote(symbol).price }.getOrNull()
     suspend fun similarity(id: String, tf: String) = api.similarity(id, tf).items
 
-    suspend fun signOutCleanup() { db.trades().clear(); db.kv().clear() }
 
     companion object { val listSer = ListSerializer(TradeDto.serializer()) }
 }

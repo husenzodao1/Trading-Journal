@@ -54,6 +54,15 @@ import com.journal.app.ui.theme.T
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.math.abs
+import kotlin.math.roundToInt
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import com.journal.app.i18n.tr
 
 private data class Row4(val pnl: Double, val rr: Double, val opened: String, val session: String?, val mood: String?, val tags: List<String>, val disc: Int, val pair: String)
 
@@ -78,19 +87,14 @@ fun DashboardScreen(vm: AppViewModel) {
     val guard = if (used >= 1) C.Danger else if (used >= 0.6) C.Amber else C.Emerald
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            Text("Омори умумӣ", style = T.sans(16, FontWeight.SemiBold))
-            Text(vm.activePair, style = T.mono(11, color = C.Emerald), modifier = Modifier.padding(start = 8.dp).surface(R2.Pill).padding(horizontal = 7.dp, vertical = 2.dp))
-            Spacer(Modifier.weight(1f))
-            Column(horizontalAlignment = Alignment.End) {
-                Text("Баланси ҷорӣ", style = T.sans(10, color = C.TextSecondary))
-                CountUpText(balance, { Fmt.money(it) }, T.mono(17, FontWeight.SemiBold), key = balance)
-            }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Баланси ҷорӣ"), style = T.sans(11, color = C.TextSecondary), modifier = Modifier.weight(1f))
+            CountUpText(balance, { Fmt.money(it) }, T.mono(17, FontWeight.SemiBold), key = balance)
         }
         Column(Modifier.fillMaxWidth().surface().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Ic.ShieldAlert, null, tint = guard, modifier = Modifier.size(16.dp))
-                Text("  Лимити рӯзона  ", style = T.sans(12, FontWeight.Medium))
+                Text(tr("  Лимити рӯзона  "), style = T.sans(12, FontWeight.Medium))
                 Text(Fmt.money(todayPnl, true), style = T.mono(12, FontWeight.SemiBold, if (todayPnl >= 0) C.Emerald else C.Danger))
                 Spacer(Modifier.weight(1f))
                 Text("${Fmt.pct(todayPct)} / -${Fmt.pct(limit)}", style = T.mono(11, color = C.TextSecondary))
@@ -98,35 +102,38 @@ fun DashboardScreen(vm: AppViewModel) {
             ThinBar(used.toFloat(), guard)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            KpiCard("Фоидаи соф", st.netPnl, { Fmt.money(it, true) }, if (st.netPnl >= 0) C.Emerald else C.Danger, Fmt.pct(if (manual > 0) st.netPnl / manual * 100 else 0.0), vm.activePair)
+            KpiCard(tr("Фоидаи соф"), st.netPnl, { Fmt.money(it, true) }, if (st.netPnl >= 0) C.Emerald else C.Danger, Fmt.pct(if (manual > 0) st.netPnl / manual * 100 else 0.0), vm.activePair)
             KpiCard("Win Rate", st.winRate, { Fmt.pct(it) }, C.TextPrimary, "${st.wins} / ${st.losses}", vm.activePair)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             KpiCard("Profit Factor", st.profitFactor, { String.format(java.util.Locale.US, "%.2f", it) }, C.TextPrimary, Fmt.rr(st.avgRR, 2), vm.activePair)
-            KpiCard("Макс. просадка", -st.maxDrawdown, { Fmt.money(it) }, C.Danger, Fmt.pct(st.maxDrawdownPct), vm.activePair)
+            KpiCard(tr("Макс. просадка"), -st.maxDrawdown, { Fmt.money(it) }, C.Danger, Fmt.pct(st.maxDrawdownPct), vm.activePair)
         }
         Column(Modifier.fillMaxWidth().surface().padding(16.dp)) {
-            SectionHeader("Рушди капитал", vm.activePair)
-            EquityCurve(list.sortedBy { Fmt.epoch(it.opened) }.map { it.pnl }, manual)
+            SectionHeader(tr("Рушди капитал"), vm.activePair)
+            EquityCurve(list.sortedBy { Fmt.epoch(it.opened) }, manual, tz)
         }
         Column(Modifier.fillMaxWidth().surface().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SectionHeader("Сессияҳои савдо", "WR / PnL")
-            Session.entries.forEach { s -> val g = list.filter { it.session == s.name }; BarRow(s.label, g.map { it.pnl }) }
+            SectionHeader(tr("Сессияҳои савдо"), "WR / PnL")
+            Session.entries.forEach { s -> val g = list.filter { it.session == s.name }; BarRow(tr(s.label), g.map { it.pnl }) }
         }
         Column(Modifier.fillMaxWidth().surface().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val full = list.filter { it.disc >= 100 }; val broken = list.filter { it.disc < 100 }
-            SectionHeader("Таъсири интизом", "${if (list.isEmpty()) 0 else list.sumOf { it.disc } / list.size}%")
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { DiscBox("100% риоя", full.map { it.pnl }, Modifier.weight(1f)); DiscBox("Вайронкунӣ", broken.map { it.pnl }, Modifier.weight(1f)) }
-            Text("Беҳтарин тегҳо", style = T.sans(11, color = C.TextSecondary), modifier = Modifier.padding(top = 4.dp))
-            list.flatMap { r -> r.tags.map { it to r.pnl } }.groupBy({ it.first }, { it.second }).entries.sortedByDescending { it.value.sum() }.take(6).forEach { (tag, p) -> BarRow(tag, p, mono = true) }
+            SectionHeader(tr("Таъсири интизом"), "${if (list.isEmpty()) 0 else list.sumOf { it.disc } / list.size}%")
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { DiscBox(tr("100% риоя"), full.map { it.pnl }, Modifier.weight(1f)); DiscBox(tr("Вайронкунӣ"), broken.map { it.pnl }, Modifier.weight(1f)) }
+            Text(tr("Беҳтарин тегҳо"), style = T.sans(11, color = C.TextSecondary), modifier = Modifier.padding(top = 4.dp))
+            val tags = list.flatMap { r -> r.tags.map { it to r.pnl } }.groupBy({ it.first }, { it.second }).entries.sortedByDescending { it.value.sum() }
+            if (tags.isEmpty()) Text(tr("Ҳанӯз маълумот нест"), style = T.sans(11, color = C.TextMuted))
+            Collapsible(tags.size) { n -> tags.take(n).forEach { (tag, p) -> BarRow(tag, p, mono = true) } }
         }
         Column(Modifier.fillMaxWidth().surface().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SectionHeader("Ҳолати равонӣ", "WR / PnL")
+            SectionHeader(tr("Ҳолати равонӣ"), "WR / PnL")
             val moods = list.filter { it.mood != null }.groupBy { it.mood!! }
-            if (moods.isEmpty()) Text("Ҳанӯз маълумот нест", style = T.sans(11, color = C.TextMuted))
-            moods.entries.sortedByDescending { it.value.sumOf { r -> r.pnl } }.forEach { (m, rs) -> BarRow(m, rs.map { it.pnl }) }
+            if (moods.isEmpty()) Text(tr("Ҳанӯз маълумот нест"), style = T.sans(11, color = C.TextMuted))
+            val sorted = moods.entries.sortedByDescending { it.value.sumOf { r -> r.pnl } }
+            Collapsible(sorted.size) { n -> sorted.take(n).forEach { (m, rs) -> BarRow(m, rs.map { it.pnl }) } }
         }
-        if (offloaded.isNotEmpty()) Text("Омор ${offloaded.size} савдои архивии телефонро низ дар бар мегирад", style = T.sans(10, color = C.TextMuted), modifier = Modifier.align(Alignment.CenterHorizontally))
+        if (offloaded.isNotEmpty()) Text(tr("Омор {n} савдои архивии телефонро низ дар бар мегирад", "n" to offloaded.size), style = T.sans(10, color = C.TextMuted), modifier = Modifier.align(Alignment.CenterHorizontally))
     }
 }
 
@@ -153,22 +160,89 @@ private fun DiscBox(label: String, pnls: List<Double>, modifier: Modifier) {
     }
 }
 
+/** Агар зиёда аз 6 сатр бошад — боқимонда пинҳон; тирчаи хурд дар маркази поён кушода/пӯшида мекунад */
 @Composable
-private fun EquityCurve(pnls: List<Double>, start: Double) {
-    if (pnls.isEmpty()) { Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) { Text("Ҳанӯз савдои басташуда нест", style = T.sans(12, color = C.TextMuted)) }; return }
-    val pts = pnls.runningFold(start) { a, b -> a + b }
-    val lo = pts.min(); val hi = pts.max(); val span = (hi - lo).takeIf { it > 0 } ?: 1.0
-    Row(Modifier.fillMaxWidth().height(200.dp)) {
-        Canvas(Modifier.weight(1f).fillMaxSize()) {
-            fun y(v: Double) = (size.height * (1 - (v - lo + span * 0.06) / (span * 1.12))).toFloat()
-            listOf(hi, (hi + lo) / 2, lo).forEach { drawLine(C.Elevated, Offset(0f, y(it)), Offset(size.width, y(it)), 1f) }
-            drawLine(C.Active, Offset(0f, y(start)), Offset(size.width, y(start)), 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
-            val p = Path()
-            pts.forEachIndexed { i, v -> val x = i / (pts.size - 1f) * size.width; if (i == 0) p.moveTo(x, y(v)) else p.lineTo(x, y(v)) }
-            drawPath(p, if (pts.last() >= start) C.Emerald else C.Danger, style = Stroke(1.75.dp.toPx()))
+private fun Collapsible(count: Int, limit: Int = 6, content: @Composable (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        content(if (open) count else minOf(count, limit))
+        if (count > limit) {
+            val rot by animateFloatAsState(if (open) 180f else 0f, label = "chev")
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(Modifier.clip(RoundedCornerShape(R2.Pill)).clickable { open = !open }.padding(horizontal = 14.dp, vertical = 2.dp)) {
+                    Icon(Ic.ChevronDown, if (open) tr("Пӯшидан") else tr("Ҳама"), tint = C.TextSecondary, modifier = Modifier.size(16.dp).rotate(rot))
+                }
+            }
         }
-        Column(Modifier.width(56.dp).fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.End) {
-            listOf(hi, (hi + lo) / 2, lo).forEach { Text(Fmt.money(it).replace(".00", ""), style = T.mono(9, color = C.TextMuted)) }
+    }
+}
+
+/**
+ * Рушди капитал: ламс дар ҳар нуқтаи хат — рӯз, соат ва фоида/зарари ҳамон савдо;
+ * кашидани ангушт дар хат қиматҳоро пайваста иваз мекунад.
+ */
+@Composable
+private fun EquityCurve(rows: List<Row4>, start: Double, tz: String) {
+    if (rows.isEmpty()) { Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) { Text(tr("Ҳанӯз савдои басташуда нест"), style = T.sans(12, color = C.TextMuted)) }; return }
+    val pts = rows.map { it.pnl }.runningFold(start) { a, b -> a + b }
+    val lo = pts.min(); val hi = pts.max(); val span = (hi - lo).takeIf { it > 0 } ?: 1.0
+    var sel by remember(rows.size) { mutableStateOf<Int?>(null) }
+    val line = if (pts.last() >= start) C.Emerald else C.Danger
+    Column {
+        // Нишондиҳандаи нуқтаи интихобшуда (ё охирин)
+        val k = sel
+        Row(Modifier.fillMaxWidth().height(34.dp).padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (k == null || k == 0) {
+                Text(if (k == 0) tr("Баланси аввалия") else tr("Ламс кунед ё ангуштро кашед"), style = T.sans(11, color = C.TextMuted), modifier = Modifier.weight(1f))
+                if (k == 0) Text(Fmt.money(start), style = T.mono(12, FontWeight.SemiBold))
+            } else {
+                val r = rows[k - 1]
+                Column(Modifier.weight(1f)) {
+                    Text("${Fmt.dateShort(r.opened, tz)} · ${Fmt.time(r.opened, tz)}", style = T.mono(11, color = C.TextSecondary))
+                    Text(r.pair, style = T.mono(9, color = C.TextMuted))
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(Fmt.money(r.pnl, true), style = T.mono(13, FontWeight.SemiBold, if (r.pnl >= 0) C.Emerald else C.Danger))
+                    Text(Fmt.money(pts[k]), style = T.mono(9, color = C.TextMuted))
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().height(200.dp)) {
+            Canvas(Modifier.weight(1f).fillMaxSize().pointerInput(pts.size) {
+                fun idx(x: Float) = ((x / size.width) * (pts.size - 1)).roundToInt().coerceIn(0, pts.size - 1)
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    sel = idx(down.position.x)
+                    var dx = 0f; var dy = 0f; var dragging = false
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) break
+                        val d = ch.positionChange(); dx += d.x; dy += d.y
+                        // Ҳаракати амудӣ → ба scroll-и саҳифа мегузорем
+                        if (!dragging && abs(dy) > viewConfiguration.touchSlop && abs(dy) > abs(dx)) break
+                        if (abs(dx) > 2f) dragging = true
+                        if (dragging) { ch.consume(); sel = idx(ch.position.x) }
+                    }
+                }
+            }) {
+                fun y(v: Double) = (size.height * (1 - (v - lo + span * 0.06) / (span * 1.12))).toFloat()
+                fun x(i: Int) = if (pts.size == 1) size.width / 2 else i / (pts.size - 1f) * size.width
+                listOf(hi, (hi + lo) / 2, lo).forEach { drawLine(C.Elevated, Offset(0f, y(it)), Offset(size.width, y(it)), 1f) }
+                drawLine(C.Active, Offset(0f, y(start)), Offset(size.width, y(start)), 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
+                val p = Path()
+                pts.forEachIndexed { i, v -> if (i == 0) p.moveTo(x(i), y(v)) else p.lineTo(x(i), y(v)) }
+                drawPath(p, line, style = Stroke(1.75.dp.toPx()))
+                sel?.let { i ->
+                    val px = x(i); val py = y(pts[i])
+                    drawLine(C.TextMuted, Offset(px, 0f), Offset(px, size.height), 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 6f)))
+                    drawCircle(C.Canvas, 5.dp.toPx(), Offset(px, py))
+                    drawCircle(if (i == 0 || rows[i - 1].pnl >= 0) C.Emerald else C.Danger, 3.5.dp.toPx(), Offset(px, py))
+                }
+            }
+            Column(Modifier.width(56.dp).fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.End) {
+                listOf(hi, (hi + lo) / 2, lo).forEach { Text(Fmt.money(it).replace(".00", ""), style = T.mono(9, color = C.TextMuted)) }
+            }
         }
     }
 }
@@ -189,18 +263,18 @@ fun CalendarScreen(vm: AppViewModel) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBtn(Ic.ChevronLeft, "Моҳи пешина", size = 16.dp) { ym = ym.minusMonths(1) }
+            IconBtn(Ic.ChevronLeft, tr("Моҳи пешина"), size = 16.dp) { ym = ym.minusMonths(1) }
             Text("${Fmt.MONTHS[ym.monthValue - 1]} ${ym.year}", style = T.sans(16, FontWeight.SemiBold), modifier = Modifier.width(130.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            IconBtn(Ic.ChevronRight, "Моҳи оянда", size = 16.dp) { ym = ym.plusMonths(1) }
+            IconBtn(Ic.ChevronRight, tr("Моҳи оянда"), size = 16.dp) { ym = ym.plusMonths(1) }
             Text(vm.activePair, style = T.mono(11, color = C.Emerald), modifier = Modifier.padding(start = 6.dp).surface(R2.Pill).padding(horizontal = 7.dp, vertical = 2.dp))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            KpiCard("Натиҷаи моҳ", monthPnl, { Fmt.money(it, true) }, if (monthPnl >= 0) C.Emerald else C.Danger, " ", ym)
-            KpiCard("Рӯзҳои фаъол", month.size.toDouble(), { it.toInt().toString() }, C.TextPrimary, " ", ym)
+            KpiCard(tr("Натиҷаи моҳ"), monthPnl, { Fmt.money(it, true) }, if (monthPnl >= 0) C.Emerald else C.Danger, " ", ym)
+            KpiCard(tr("Рӯзҳои фаъол"), month.size.toDouble(), { it.toInt().toString() }, C.TextPrimary, " ", ym)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            KpiCard("Рӯзҳои фоида", month.values.count { l -> l.sumOf { it.pnl } > 0 }.toDouble(), { it.toInt().toString() }, C.Emerald, " ", ym)
-            KpiCard("Беҳтарин рӯз", (month.values.maxOfOrNull { l -> l.sumOf { it.pnl } } ?: 0.0).coerceAtLeast(0.0), { Fmt.money(it, true) }, C.Emerald, " ", ym)
+            KpiCard(tr("Рӯзҳои фоида"), month.values.count { l -> l.sumOf { it.pnl } > 0 }.toDouble(), { it.toInt().toString() }, C.Emerald, " ", ym)
+            KpiCard(tr("Беҳтарин рӯз"), (month.values.maxOfOrNull { l -> l.sumOf { it.pnl } } ?: 0.0).coerceAtLeast(0.0), { Fmt.money(it, true) }, C.Emerald, " ", ym)
         }
         Column(Modifier.fillMaxWidth().surface().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row { Fmt.WEEKDAYS_MINI.forEach { Text(it, style = T.sans(10, FontWeight.Medium, C.TextSecondary), modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center) } }
@@ -228,11 +302,11 @@ fun CalendarScreen(vm: AppViewModel) {
             Row(Modifier.fillMaxWidth().hairlineBottom().padding(bottom = 10.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text("$sel ${Fmt.MONTHS_SHORT[ym.monthValue - 1]} ${ym.year}", style = T.mono(12, FontWeight.SemiBold))
-                    Text(if (dayItems.isEmpty()) "Тафсилоти рӯз" else "${Fmt.rr(dayItems.sumOf { it.rr })}  ${Fmt.money(dayItems.sumOf { it.pnl }, true)}", style = T.mono(10, color = C.TextSecondary))
+                    Text(if (dayItems.isEmpty()) tr("Тафсилоти рӯз") else "${Fmt.rr(dayItems.sumOf { it.rr })}  ${Fmt.money(dayItems.sumOf { it.pnl }, true)}", style = T.mono(10, color = C.TextSecondary))
                 }
-                Column(horizontalAlignment = Alignment.End) { Text("Ҳафта", style = T.mono(10, color = C.TextMuted)); Text(Fmt.money(weekPnl, true), style = T.mono(12, FontWeight.SemiBold, if (weekPnl >= 0) C.Emerald else C.Danger)) }
+                Column(horizontalAlignment = Alignment.End) { Text(tr("Ҳафта"), style = T.mono(10, color = C.TextMuted)); Text(Fmt.money(weekPnl, true), style = T.mono(12, FontWeight.SemiBold, if (weekPnl >= 0) C.Emerald else C.Danger)) }
             }
-            if (dayItems.isEmpty()) Text("Дар ин рӯз савдо сабт нашудааст", style = T.sans(12, color = C.TextMuted), modifier = Modifier.align(Alignment.CenterHorizontally).padding(8.dp))
+            if (dayItems.isEmpty()) Text(tr("Дар ин рӯз савдо сабт нашудааст"), style = T.sans(12, color = C.TextMuted), modifier = Modifier.align(Alignment.CenterHorizontally).padding(8.dp))
             dayItems.forEach { t ->
                 Row(Modifier.fillMaxWidth().surface(R2.Ctl, C.Canvas).clickable { vm.select(t.id) }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(t.direction, style = T.mono(11, FontWeight.SemiBold, if (t.buy) C.Emerald else C.Danger))

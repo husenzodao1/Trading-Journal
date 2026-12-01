@@ -1,0 +1,84 @@
+package com.journal.app.ui
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.dp
+import com.journal.app.domain.Candle
+import com.journal.app.ui.chart.ChartTrade
+import com.journal.app.ui.chart.NativeChart
+import com.journal.app.ui.components.Markdown
+import com.journal.app.ui.theme.C
+import com.journal.app.ui.theme.JournalTheme
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import kotlin.math.sin
+
+/** Расми воқеии чарт ва Markdown (Robolectric NATIVE graphics) → build/render/(chart,markdown).png */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w400dp-h800dp-xxhdpi")
+class RenderTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private fun save(name: String): Bitmap {
+        rule.waitForIdle()
+        val b = rule.onNodeWithTag("shot").fetchSemanticsNode().boundsInRoot
+        val root = rule.activity.window.decorView
+        val full = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        root.draw(android.graphics.Canvas(full))
+        val bmp = Bitmap.createBitmap(full, b.left.toInt(), b.top.toInt(), b.width.toInt().coerceAtMost(full.width - b.left.toInt()), b.height.toInt().coerceAtMost(full.height - b.top.toInt()))
+        val dir = File("build/render").apply { mkdirs() }
+        File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return bmp
+    }
+
+    private fun candles(): List<Candle> {
+        var p = 2650.0
+        return (0 until 160).map { i ->
+            val o = p; val c = o + sin(i / 7.0) * 3 + (if (i % 3 == 0) -1.2 else 1.4)
+            p = c
+            Candle(1_760_000_000L + i * 900L, o, maxOf(o, c) + 1.5, minOf(o, c) - 1.5, c)
+        }
+    }
+
+    @Test fun chartRendersCandles() {
+        val cs = candles()
+        val trade = ChartTrade("BUY", cs[100].close, cs[130].close, cs[100].close - 8, cs[100].close + 15, 120.0, cs[100].time, cs[130].time)
+        rule.setContent { JournalTheme { Box(Modifier.size(380.dp, 240.dp).testTag("shot")) { NativeChart(cs, trade, 2, true, null, "k", "Asia/Dushanbe", {}) } } }
+        val bmp = save("chart")
+        // Бояд пикселҳои сабз ва сурхи шамъҳо бошанд (на танҳо заминаи хокистарӣ)
+        var green = 0; var red = 0
+        for (x in 0 until bmp.width step 2) for (y in 0 until bmp.height step 2) {
+            val px = bmp.getPixel(x, y)
+            val r = (px shr 16) and 0xff; val g = (px shr 8) and 0xff; val b = px and 0xff
+            if (g > 150 && r < 120 && b > 100) green++
+            if (r > 180 && g < 120 && b < 120) red++
+        }
+        assertTrue("green=$green red=$red", green > 200 && red > 100)
+    }
+
+    @Test fun markdownRenders() {
+        val md = "### Хулосаи савдо\nНатиҷа **мусбат** аст ва `R:R 1:2`.\n\n1. Даромад дар сатҳи дастгирӣ\n2. SL зери минимум\n\n- нуқтаи якум\n- нуқтаи дуюм\n\n| Нишондиҳанда | Қимат |\n|---|--:|\n| Win Rate | 62% |\n| PnL | +\$420 |"
+        rule.setContent { JournalTheme { Column(Modifier.size(380.dp, 520.dp).background(C.Canvas).padding(16.dp).testTag("shot")) { Markdown(md, Modifier.fillMaxWidth()) } } }
+        save("markdown")
+    }
+}

@@ -1,5 +1,6 @@
 package com.journal.app.ui.screens
 
+import com.journal.app.i18n.tr
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
@@ -50,7 +51,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil3.compose.AsyncImage
 import com.journal.app.data.remote.TradeDto
-import com.journal.app.data.repo.AuthState
 import com.journal.app.domain.Fmt
 import com.journal.app.ui.AppViewModel
 import com.journal.app.ui.Screen
@@ -74,18 +74,12 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AppRoot(vm: AppViewModel = hiltViewModel()) {
-    val auth by vm.authState.collectAsState()
     // Бе эффекти «stretch» — дизайни ҳамвор ва ишораҳои drawer аз рахҳои уфуқӣ
     CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
         Box(Modifier.fillMaxSize().background(C.Canvas)) {
-            when (auth) {
-                AuthState.Loading -> Loading()
-                AuthState.SignedOut -> AuthScreen(vm)
-                AuthState.SignedIn -> {
-                    LaunchedEffect(Unit) { vm.bootstrap() }
-                    if (!vm.loaded) Loading() else Shell(vm)
-                }
-            }
+            // Реҷаи як соҳиб: бе бақайдгирӣ ва воридшавӣ
+            LaunchedEffect(Unit) { if (!vm.loaded) vm.bootstrap() }
+            if (!vm.loaded) Loading() else Shell(vm)
             ToastHost(vm.toast) { vm.clearToast() }
         }
     }
@@ -96,9 +90,8 @@ private fun Loading() = Box(Modifier.fillMaxSize(), contentAlignment = Alignment
 
 @Composable
 private fun Shell(vm: AppViewModel) {
-    var lastAiBack by remember { mutableLongStateOf(0L) }
     val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
-    // Стеки «Бозгашт»: Lightbox → Модалҳо/Popover → Drawer → Чарти пурраэкран → Таби пешина; дар AI — 2 бор дар 2с
+    // Стеки «Бозгашт»: Lightbox → Модалҳо/Popover → Drawer → Чарти пурраэкран → Таби пешина; дар AI — як бор
     BackHandler(enabled = true) {
         when {
             vm.lightbox != null -> vm.lightbox = null
@@ -109,10 +102,7 @@ private fun Shell(vm: AppViewModel) {
             vm.aiDrawerOpen -> vm.aiDrawerOpen = false
             vm.drawerOpen -> vm.drawerOpen = false
             vm.chartFullscreen -> vm.chartFullscreen = false
-            vm.screen == Screen.Ai -> {
-                val now = System.currentTimeMillis()
-                if (now - lastAiBack < 2000) { lastAiBack = 0; vm.exitAi() } else { lastAiBack = now; vm.showToast("Барои баромадан бори дигар пахш кунед") }
-            }
+            vm.screen == Screen.Ai -> vm.exitAi() // як бор пахш — баромад аз AI
             else -> if (!vm.popTab()) activity?.finish()
         }
     }
@@ -139,7 +129,7 @@ private fun Shell(vm: AppViewModel) {
     if (vm.settingsOpen) SettingsDialog(vm)
     vm.lightbox?.let { src ->
         Box(Modifier.fillMaxSize().background(C.Canvas.copy(alpha = 0.95f)).tap { vm.lightbox = null }.padding(16.dp), contentAlignment = Alignment.Center) {
-            AsyncImage(model = src, contentDescription = "Скриншот", modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(R2.Card)))
+            AsyncImage(model = src, contentDescription = tr("Скриншот"), modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(R2.Card)))
         }
     }
 }
@@ -151,10 +141,10 @@ private fun Header(vm: AppViewModel) {
         Spacer(Modifier.width(10.dp))
         InstrumentSelector(vm)
         Spacer(Modifier.weight(1f))
-        IconBtn(Ic.Settings, "Танзимот") { vm.settingsOpen = true }
+        IconBtn(Ic.Settings, tr("Танзимот")) { vm.settingsOpen = true }
         Spacer(Modifier.width(10.dp))
         Box(Modifier.size(32.dp).clip(RoundedCornerShape(R2.Ctl)).background(C.Emerald).clickable { vm.newTradeOpen = true }, contentAlignment = Alignment.Center) {
-            Icon(Ic.PlusBold, "Сабти нав", tint = C.Canvas, modifier = Modifier.size(16.dp))
+            Icon(Ic.PlusBold, tr("Сабти нав"), tint = C.Canvas, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -162,7 +152,7 @@ private fun Header(vm: AppViewModel) {
 @Composable
 private fun BottomNav(vm: AppViewModel) {
     val items = listOf(Screen.Journal to Ic.CandlestickChart, Screen.Dashboard to Ic.BarChart2, Screen.Calendar to Ic.Calendar, Screen.Ai to Ic.Sparkles)
-    val labels = mapOf(Screen.Journal to "График", Screen.Dashboard to "Дашборд", Screen.Calendar to "Тақвим", Screen.Ai to "AI")
+    val labels = mapOf(Screen.Journal to tr("График"), Screen.Dashboard to tr("Дашборд"), Screen.Calendar to tr("Тақвим"), Screen.Ai to "AI")
     BoxWithConstraints(Modifier.fillMaxWidth().background(C.Canvas).windowInsetsPadding(WindowInsets.navigationBars)) {
         val cell = maxWidth / 4
         val x by animateDpAsState(cell * items.indexOfFirst { it.first == vm.screen }.coerceAtLeast(0), spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow), label = "nav")
@@ -206,21 +196,21 @@ fun TradesDrawer(vm: AppViewModel) {
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().hairlineBottom().padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Field(q, { q = it }, Modifier.weight(1f), placeholder = "Ҷустуҷӯ...", mono = false, number = false)
-                Box { IconBtn(Ic.Sliders, "Филтр", size = 16.dp) { filters = !filters }
+                Field(q, { q = it }, Modifier.weight(1f), placeholder = tr("Ҷустуҷӯ..."), mono = false, number = false)
+                Box { IconBtn(Ic.Sliders, tr("Филтр"), size = 16.dp) { filters = !filters }
                     if (result != "all" || side != "all" || scope != "all") Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(6.dp).clip(RoundedCornerShape(3.dp)).background(C.Emerald)) }
             }
             if (filters) Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterRow("Натиҷа", listOf("all" to "Ҳама", "win" to "Фоида", "loss" to "Минус"), result) { result = it }
-                FilterRow("Самт", listOf("all" to "Ҳама", "BUY" to "BUY", "SELL" to "SELL"), side) { side = it }
-                FilterRow("Майдон", listOf("all" to "Ҳама", "note" to "Заметка", "psych" to "Ҳолат", "tag" to "Тег"), scope) { scope = it }
+                FilterRow(tr("Натиҷа"), listOf("all" to tr("Ҳама"), "win" to tr("Фоида"), "loss" to tr("Минус")), result) { result = it }
+                FilterRow(tr("Самт"), listOf("all" to tr("Ҳама"), "BUY" to "BUY", "SELL" to "SELL"), side) { side = it }
+                FilterRow(tr("Майдон"), listOf("all" to tr("Ҳама"), "note" to tr("Заметка"), "psych" to tr("Ҳолат"), "tag" to tr("Тег")), scope) { scope = it }
             }
         }
         if (list.isEmpty() && arch.isEmpty()) {
             Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Ic.Inbox, null, tint = C.TextMuted, modifier = Modifier.size(24.dp))
-                Text(if (q.isNotBlank()) "Сабт ёфт нашуд" else "Барои ${vm.activePair} сабт нест", style = T.sans(12, color = C.TextSecondary))
-                Text("+ Сабти аввал", style = T.sans(11, color = C.Emerald), modifier = Modifier.surface(R2.Ctl, C.Canvas).clickable { vm.drawerOpen = false; vm.newTradeOpen = true }.padding(horizontal = 12.dp, vertical = 6.dp))
+                Text(if (q.isNotBlank()) tr("Сабт ёфт нашуд") else tr("Барои {pair} сабт нест", "pair" to vm.activePair), style = T.sans(12, color = C.TextSecondary))
+                Text(tr("+ Сабти аввал"), style = T.sans(11, color = C.Emerald), modifier = Modifier.surface(R2.Ctl, C.Canvas).clickable { vm.drawerOpen = false; vm.newTradeOpen = true }.padding(horizontal = 12.dp, vertical = 6.dp))
             }
         } else LazyColumn(Modifier.fillMaxSize()) {
             groups.forEach { (day, items) ->
@@ -230,7 +220,7 @@ fun TradesDrawer(vm: AppViewModel) {
             if (arch.isNotEmpty()) {
                 item(key = "arch") {
                     Row(Modifier.fillMaxWidth().background(C.Canvas).hairlineBottom().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Ic.Smartphone, null, tint = C.TextMuted, modifier = Modifier.size(12.dp)); Text("  АРХИВ ДАР ТЕЛЕФОН", style = T.mono(10, color = C.TextMuted))
+                        Icon(Ic.Smartphone, null, tint = C.TextMuted, modifier = Modifier.size(12.dp)); Text(tr("  АРХИВ ДАР ТЕЛЕФОН"), style = T.mono(10, color = C.TextMuted))
                     }
                 }
                 items(arch, key = { "a" + it.id }) { a -> vm.archivedTrade(a.id)?.let { t -> TradeRow(t, t.id == vm.selectedId, dec, tz, true) { vm.select(t.id) } } }
@@ -251,7 +241,7 @@ private fun FilterRow(label: String, opts: List<Pair<String, String>>, cur: Stri
 fun DateHeader(label: String, today: Boolean) {
     Row(Modifier.fillMaxWidth().background(C.Canvas).hairlineBottom().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, style = T.mono(10, if (today) FontWeight.Medium else FontWeight.Normal, if (today) C.TextPrimary else C.TextMuted))
-        if (today) Text("Имрӯз", style = T.sans(10, FontWeight.Medium, C.Emerald))
+        if (today) Text(tr("Имрӯз"), style = T.sans(10, FontWeight.Medium, C.Emerald))
     }
 }
 
@@ -275,35 +265,6 @@ private fun TradeRow(t: TradeDto, active: Boolean, dec: Int, tz: String, locked:
                 Text(Fmt.rr(t.rr), style = T.mono(11, color = if (win) C.Emerald else C.Danger))
                 if (locked) Icon(Ic.Lock, null, tint = C.TextMuted, modifier = Modifier.padding(start = 6.dp).size(12.dp))
             }
-        }
-    }
-}
-
-@Composable
-fun AuthScreen(vm: AppViewModel) {
-    var email by remember { mutableStateOf("") }
-    var pw by remember { mutableStateOf("") }
-    var signUp by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var msg by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
-    val scope = rememberCoroutineScope()
-    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).imePadding().padding(16.dp), contentAlignment = Alignment.Center) {
-        Column(Modifier.fillMaxWidth().surface().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(if (signUp) "Бақайдгирӣ" else "Воридшавӣ", style = T.sans(16, FontWeight.SemiBold))
-            Text("Журнали савдо ва таҳлилгари AI", style = T.sans(12, color = C.TextSecondary))
-            Column { Label("Почтаи электронӣ"); Field(email, { email = it.trim() }, Modifier.fillMaxWidth(), mono = false, number = false) }
-            Column { Label("Рамз"); Field(pw, { pw = it }, Modifier.fillMaxWidth(), mono = false, number = false, password = true) }
-            msg?.let { Text(it.first, style = T.sans(12, color = if (it.second) C.Danger else C.Emerald)) }
-            PrimaryButton(if (busy) "…" else if (signUp) "Сабт шудан" else "Ворид шудан", Modifier.fillMaxWidth(), enabled = !busy) {
-                if (pw.length < 8) { msg = "Рамз бояд ҳадди ақал 8 аломат бошад" to true; return@PrimaryButton }
-                busy = true; msg = null
-                scope.launch {
-                    try { if (signUp) { vm.auth.signUp(email, pw); msg = "Ба почтаи худ пайванди тасдиқро фиристодем" to false } else vm.auth.signIn(email, pw) }
-                    catch (e: Exception) { msg = vm.auth.message(e) to true }
-                    busy = false
-                }
-            }
-            Text(if (signUp) "Ҳисоб доред? Воридшавӣ" else "Ҳисоб надоред? Бақайдгирӣ", style = T.sans(12, color = C.TextSecondary), modifier = Modifier.align(Alignment.CenterHorizontally).tap { signUp = !signUp; msg = null })
         }
     }
 }

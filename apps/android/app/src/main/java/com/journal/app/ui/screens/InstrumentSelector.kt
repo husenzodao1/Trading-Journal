@@ -1,5 +1,6 @@
 package com.journal.app.ui.screens
 
+import com.journal.app.i18n.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -94,24 +95,24 @@ private fun SearchPanel(vm: AppViewModel) {
 
     Column(Modifier.padding(horizontal = 12.dp).fillMaxWidth().heightIn(max = 520.dp).surface()) {
         Column(Modifier.fillMaxWidth().hairlineBottom().padding(10.dp)) {
-            Field(q, { q = it.take(40) }, Modifier.fillMaxWidth(), placeholder = "BTC, NVDA, EURUSD, нафт…", mono = false, number = false)
+            Field(q, { q = it.take(40) }, Modifier.fillMaxWidth(), placeholder = tr("BTC, NVDA, EURUSD, нафт…"), mono = false, number = false)
             LazyRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                items(Instruments.CATEGORIES) { (k, l) -> Chip(l, tab == k) { tab = k } }
+                items(Instruments.CATEGORIES) { (k, l) -> Chip(tr(l), tab == k) { tab = k } }
             }
         }
         LazyColumn(Modifier.fillMaxWidth()) {
             val list = results
             if (list != null) {
-                if (list.isEmpty() && !loading) item { Text("Ҳеҷ чиз ёфт нашуд", style = T.sans(12, color = C.TextMuted), modifier = Modifier.padding(24.dp)) }
-                if (loading && list.isEmpty()) item { Text("Ҷустуҷӯ…", style = T.sans(12, color = C.TextMuted), modifier = Modifier.padding(24.dp)) }
+                if (list.isEmpty() && !loading) item { Text(tr("Ҳеҷ чиз ёфт нашуд"), style = T.sans(12, color = C.TextMuted), modifier = Modifier.padding(24.dp)) }
+                if (loading && list.isEmpty()) item { Text(tr("Ҷустуҷӯ…"), style = T.sans(12, color = C.TextMuted), modifier = Modifier.padding(24.dp)) }
                 items(list, key = { "r" + it.symbol }) { InstrumentRow(it, vm, pinned) { p -> scope.launch { togglePin(vm, pinned, p) } } }
             } else {
                 val quick = pinned.mapNotNull { vm.instrument(it) }
                 if (quick.isNotEmpty() && tab == "featured") {
-                    item { SubHeader("ПИНКАРДАШУДА") }
+                    item { SubHeader(tr("ПИНКАРДАШУДА")) }
                     items(quick, key = { "p" + it.symbol }) { InstrumentRow(it, vm, pinned) { p -> scope.launch { togglePin(vm, pinned, p) } } }
                 }
-                item { SubHeader(Instruments.CATEGORIES.first { it.first == tab }.second.uppercase()) }
+                item { SubHeader(Instruments.CATEGORIES.first { it.first == tab }.second.let(::tr).uppercase()) }
                 items(featured, key = { it.symbol }) { InstrumentRow(it, vm, pinned) { p -> scope.launch { togglePin(vm, pinned, p) } } }
             }
         }
@@ -133,6 +134,6 @@ private fun InstrumentRow(i: InstrumentDto, vm: AppViewModel, pinned: List<Strin
         Text(i.symbol, style = T.mono(12, FontWeight.SemiBold, if (active) C.Emerald else C.TextPrimary), modifier = Modifier.width(96.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(i.displayName, style = T.sans(11, color = C.TextSecondary), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(BADGE[i.assetClass] ?: "", style = T.mono(9, color = C.TextMuted), modifier = Modifier.padding(horizontal = 6.dp).surface(R2.Pill, C.Canvas).padding(horizontal = 5.dp, vertical = 1.dp))
-        Icon(if (i.symbol in pinned) Ic.StarFilled else Ic.Star, "Пин", tint = if (i.symbol in pinned) C.Amber else C.TextMuted, modifier = Modifier.size(14.dp).clickable { onPin(i.symbol) })
+        Icon(if (i.symbol in pinned) Ic.StarFilled else Ic.Star, tr("Пин"), tint = if (i.symbol in pinned) C.Amber else C.TextMuted, modifier = Modifier.size(14.dp).clickable { onPin(i.symbol) })
     }
 }

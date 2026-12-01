@@ -1,5 +1,6 @@
 package com.journal.app.ui.components
 
+import com.journal.app.i18n.tr
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -110,7 +111,7 @@ fun FlatDialog(title: String, badge: String? = null, onClose: () -> Unit, maxWid
                 Text(title, style = T.sans(12, FontWeight.SemiBold))
                 if (badge != null) Text(badge, style = T.mono(11, color = C.Emerald), modifier = Modifier.padding(start = 10.dp))
                 Box(Modifier.weight(1f))
-                IconBtn(Ic.X, "Пӯшидан", size = 16.dp, onClick = onClose)
+                IconBtn(Ic.X, tr("Пӯшидан"), size = 16.dp, onClick = onClose)
             }
             content()
         }

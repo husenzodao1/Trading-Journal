@@ -1,11 +1,13 @@
 package com.journal.app.data.remote
 
+import com.journal.app.i18n.tr
 import com.journal.app.BuildConfig
-import io.github.jan.supabase.SupabaseClient
-import io.github.jan.supabase.auth.auth
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.delete
+import io.ktor.client.request.forms.formData
+import io.ktor.client.request.forms.submitFormWithBinaryData
+import io.ktor.http.Headers
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.patch
@@ -33,17 +35,16 @@ import javax.inject.Singleton
 
 class ApiException(val status: Int, message: String) : Exception(message)
 
-/** Ҳамаи даъватҳо ба /api бо JWT-и Supabase. Калидҳои AI/Service ҳеҷ гоҳ дар APK нестанд. */
+/** Ҳамаи даъватҳо ба /api (реҷаи як соҳиб, бе воридшавӣ). Калидҳои AI/сервер ҳеҷ гоҳ дар APK нестанд. */
 @Singleton
 class ApiClient @Inject constructor(
     private val http: HttpClient,
-    private val supabase: SupabaseClient,
     val json: Json,
 ) {
     private val base = BuildConfig.API_BASE_URL.trimEnd('/')
 
-    private suspend fun token(): String = supabase.auth.currentSessionOrNull()?.accessToken ?: throw ApiException(401, "Ворид нашудаед")
-    private suspend fun HttpRequestBuilder.auth() { header(HttpHeaders.Authorization, "Bearer ${token()}") }
+    /** Реҷаи як соҳиб: сервер худаш ҳисоби соҳибро истифода мебарад — токен лозим нест */
+    @Suppress("UnusedReceiverParameter") private fun HttpRequestBuilder.auth() = Unit
 
     private suspend fun <T> decode(r: HttpResponse, s: KSerializer<T>): T {
         val text = r.bodyAsText()
@@ -61,7 +62,7 @@ class ApiClient @Inject constructor(
         decode(http.post("$base$path") { auth(); contentType(ContentType.Application.Json); setBody(body.toString()) }, s)
     suspend fun <T> patchJson(path: String, body: JsonElement, s: KSerializer<T>): T =
         decode(http.patch("$base$path") { auth(); contentType(ContentType.Application.Json); setBody(body.toString()) }, s)
-    suspend fun delete(path: String) { val r = http.delete("$base$path") { auth() }; if (!r.status.isSuccess()) throw ApiException(r.status.value, "Нест карда нашуд") }
+    suspend fun delete(path: String) { val r = http.delete("$base$path") { auth() }; if (!r.status.isSuccess()) throw ApiException(r.status.value, tr("Нест карда нашуд")) }
 
     // ---- Endpoints ----
     suspend fun bootstrap() = get("/api/bootstrap", BootstrapDto.serializer())
@@ -79,7 +80,8 @@ class ApiClient @Inject constructor(
     suspend fun similarity(tradeId: String, tf: String) = get("/api/similarity?trade_id=$tradeId&tf=$tf", SimilarityResp.serializer())
     suspend fun telemetry(b: TelemetryBatch) = post("/api/telemetry", b, TelemetryBatch.serializer(), JsonObject.serializer())
     suspend fun conversations() = get("/api/ai/conversations", ConversationsDto.serializer()).items
-    suspend fun messages(id: String) = get("/api/ai/conversations/$id", MessagesDto.serializer()).messages
+    suspend fun messages(id: String) = get("/api/ai/conversations/$id", MessagesDto.serializer())
+    suspend fun stopChat(id: String) = postJson("/api/ai/stop", buildJsonObject { put("conversation_id", id) }, JsonObject.serializer())
     suspend fun storageStatus() = get("/api/storage/status", StorageStatusDto.serializer())
     suspend fun offloadBundles(limit: Int) = postJson("/api/storage/offload", buildJsonObject { put("limit", limit) }, OffloadResp.serializer())
     suspend fun confirmOffload(r: ConfirmReq) = post("/api/storage/offload/confirm", r, ConfirmReq.serializer(), ConfirmResp.serializer())
@@ -88,20 +90,21 @@ class ApiClient @Inject constructor(
         val r = postJson("/api/media/sign", body, JsonObject.serializer())
         return (r["urls"] as? JsonObject)?.mapValues { (it.value as kotlinx.serialization.json.JsonPrimitive).content } ?: emptyMap()
     }
-    suspend fun download(url: String): ByteArray = http.get(url).let { if (it.status.isSuccess()) it.readRawBytes() else throw ApiException(it.status.value, "Боркунӣ иҷро нашуд") }
+    suspend fun download(url: String): ByteArray = http.get(url).let { if (it.status.isSuccess()) it.readRawBytes() else throw ApiException(it.status.value, tr("Боркунӣ иҷро нашуд")) }
 
-    /** Боркунии скриншот ба Supabase Storage (сабадаи хусусӣ trade-media) */
-    suspend fun uploadMedia(path: String, bytes: ByteArray, mime: String) {
-        val r = http.post("${BuildConfig.SUPABASE_URL.trimEnd('/')}/storage/v1/object/trade-media/$path") {
-            auth(); header("apikey", BuildConfig.SUPABASE_ANON_KEY); header("x-upsert", "false"); contentType(ContentType.parse(mime)); setBody(bytes)
-        }
-        if (!r.status.isSuccess()) throw ApiException(r.status.value, "Боркунии расм иҷро нашуд")
+    /** Боркунии скриншот тавассути сервер (/api/media/upload) → path дар сабадаи хусусӣ */
+    suspend fun uploadMedia(tradeId: String?, bytes: ByteArray, mime: String): String {
+        val r = http.submitFormWithBinaryData("$base/api/media/upload", formData {
+            append("file", bytes, Headers.build { append(HttpHeaders.ContentType, mime); append(HttpHeaders.ContentDisposition, "filename=\"shot.webp\"") })
+            if (tradeId != null) append("trade_id", tradeId)
+        })
+        return decode(r, JsonObject.serializer())["path"]?.let { (it as kotlinx.serialization.json.JsonPrimitive).content } ?: throw ApiException(500, tr("Боркунии расм иҷро нашуд"))
     }
 
     /** POST /api/ai/chat — хондани SSE: event + data */
     suspend fun chatStream(body: JsonObject, onEvent: suspend (String, String) -> Unit) {
         http.preparePost("$base/api/ai/chat") { auth(); contentType(ContentType.Application.Json); header(HttpHeaders.Accept, "text/event-stream"); setBody(body.toString()) }.execute { resp ->
-            if (!resp.status.isSuccess()) throw ApiException(resp.status.value, runCatching { json.decodeFromString(ErrorDto.serializer(), resp.bodyAsText()).error }.getOrNull() ?: "AI ҷавоб надод")
+            if (!resp.status.isSuccess()) throw ApiException(resp.status.value, runCatching { json.decodeFromString(ErrorDto.serializer(), resp.bodyAsText()).error }.getOrNull() ?: tr("AI ҷавоб надод"))
             val ch = resp.bodyAsChannel()
             var event = "message"; val data = StringBuilder()
             while (true) {

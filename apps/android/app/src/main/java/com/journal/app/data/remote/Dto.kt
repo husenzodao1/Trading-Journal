@@ -92,10 +92,10 @@ data class InstrumentDto(
 data class SimilarDto(val id: String, val pair: String, val direction: String, val score: Int, val pnl: Double, val rr: Double, val mood: String? = null, val tags: List<String> = emptyList(), val note: String = "", @SerialName("opened_at") val openedAt: String, val sparkline: List<Candle> = emptyList())
 @Serializable data class SimilarityResp(val items: List<SimilarDto> = emptyList())
 
-@Serializable data class ConversationDto(val id: String, val title: String, val category: String = "Таҳлил", @SerialName("updated_at") val updatedAt: String)
+@Serializable data class ConversationDto(val id: String, val title: String, val category: String = "Таҳлил", @SerialName("updated_at") val updatedAt: String, val status: String = "idle", val unread: Boolean = false)
 @Serializable data class ConversationsDto(val items: List<ConversationDto> = emptyList())
-@Serializable data class MessageDto(val id: String? = null, val role: String, val content: String = "", @SerialName("ui_blocks") val uiBlocks: List<JsonObject> = emptyList())
-@Serializable data class MessagesDto(val messages: List<MessageDto> = emptyList())
+@Serializable data class MessageDto(val id: String? = null, val role: String, val content: String = "", @SerialName("ui_blocks") val uiBlocks: List<JsonObject> = emptyList(), val attachments: List<JsonObject> = emptyList(), val status: String? = null)
+@Serializable data class MessagesDto(val messages: List<MessageDto> = emptyList(), val status: String = "idle")
 
 @Serializable
 data class StorageStatusDto(val ratio: Double = 0.0, val level: String = "ok", @SerialName("db_bytes") val dbBytes: Long = 0, @SerialName("limit_bytes") val limitBytes: Long = 1, @SerialName("offload_candidates") val candidates: Int = 0, @SerialName("offloaded_count") val offloadedCount: Int = 0)
@@ -112,7 +112,7 @@ data class StorageStatusDto(val ratio: Double = 0.0, val level: String = "ok", @
 @Serializable
 data class NewTradeReq(
     val pair: String, val direction: String, val timeframe: String,
-    @SerialName("entry_price") val entryPrice: Double, @SerialName("exit_price") val exitPrice: Double?, val sl: Double?, val tp: Double?,
+    @SerialName("entry_price") val entryPrice: Double?, @SerialName("exit_price") val exitPrice: Double?, val sl: Double?, val tp: Double?,
     val lot: Double, val leverage: Int, val status: String, @SerialName("opened_at") val openedAt: String, @SerialName("closed_at") val closedAt: String?,
     val note: String, val mood: String?, val tags: List<String>, @SerialName("discipline_rules") val disciplineRules: List<RuleDto>,
     @SerialName("screenshot_paths") val screenshotPaths: List<String> = emptyList(),
