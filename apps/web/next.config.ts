@@ -4,6 +4,9 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   transpilePackages: ['@tj/shared'],
   poweredByHeader: false,
+  // Native chart renderer for the AI (server-side PNG) + its font
+  serverExternalPackages: ['@resvg/resvg-js'],
+  outputFileTracingIncludes: { '/api/ai/chat': ['./assets/fonts/**'] },
   async headers() {
     return [{
       source: '/(.*)',

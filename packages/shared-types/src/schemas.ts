@@ -75,7 +75,7 @@ export const AIChatSchema = z.object({
     data_url: z.string().max(7_000_000).optional(),
     text: z.string().max(200_000).optional(),
   })).max(5).default([]),
-  context: z.object({ pair: z.string().max(40).optional(), trade_id: z.string().uuid().optional(), view: z.string().max(30).optional(), lang: z.enum(['tg', 'ru']).optional() }).default({}),
+  context: z.object({ pair: z.string().max(40).optional(), trade_id: z.string().uuid().optional(), view: z.string().max(30).optional(), lang: z.enum(['tg', 'ru', 'en']).optional() }).default({}),
 });
 
 export const Mt5SyncSchema = z.object({

@@ -23,7 +23,7 @@ export async function POST(req: Request) {
     body = await parseBody(req, AIChatSchema);
   } catch (e) { return fail(e); }
   const { sb, user } = auth;
-  const lang = body.context.lang ?? 'tg';
+  const lang: 'ru' | 'en' = body.context.lang === 'en' ? 'en' : 'ru';
 
   let convId = body.conversation_id ?? null;
   let title = '';
@@ -92,8 +92,8 @@ export async function POST(req: Request) {
         finalStatus = 'error';
         console.error('[ai]', e);
         const msg = e instanceof AIUnavailableError
-          ? (lang === 'ru' ? 'AI не настроен.' : 'AI ҳоло танзим нашудааст.')
-          : (lang === 'ru' ? 'Ошибка AI. Попробуйте ещё раз.' : 'Хатогӣ дар AI. Лутфан дубора кӯшиш кунед.');
+          ? (lang === 'ru' ? 'AI не настроен.' : 'AI is not configured.')
+          : (lang === 'ru' ? 'Ошибка AI. Попробуйте ещё раз.' : 'AI error. Please try again.');
         send('error', { message: msg });
         if (!text) text = msg;
       }

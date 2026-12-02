@@ -7,16 +7,18 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   portfolioStats, groupBreakdown, round, fmtMoney, fmtTime, zonedParts, SESSION_LABELS, isTimeframe,
-  type UIBlock, type Timeframe, type Session,
+  type UIBlock, type Timeframe, type Session, type Candle, TradeCreateSchema,
 } from '@tj/shared';
-import { candlesAroundTrade } from '../market/candles';
+import { candlesAroundTrade, getCandles } from '../market/candles';
+import { buildTradeRow, livePrice } from '../trades';
+import { chartPng, structure, type Level } from './chartImage';
 import { getInstrument } from '../market/catalog';
 import { findSimilar } from '../similarity';
 import { embed, toPgVector } from './embeddings';
 import type { ToolDef } from './provider';
 
 export interface ToolCtx { sb: SupabaseClient; userId: string; tz: string; manualBalance: number; dailyLossPct: number }
-export interface ToolOut { result: unknown; blocks: UIBlock[] }
+export interface ToolOut { result: unknown; blocks: UIBlock[]; images?: Array<{ label: string; url: string }> }
 
 interface TradeRow {
   id: string; pair: string; direction: 'BUY' | 'SELL'; timeframe: string; entry_price: number; exit_price: number | null; sl: number | null; tp: number | null;
@@ -81,18 +83,23 @@ export const TOOL_DEFS: ToolDef[] = [
   { type: 'function', function: { name: 'assess_psychological_and_trade_risk', description: 'Арзёбии хатари савдои нақшавӣ (risk_card).', parameters: { type: 'object', properties: { pair: { type: 'string' }, planned_direction: { type: 'string', enum: ['BUY', 'SELL'] }, current_mood: { type: 'string' }, planned_tags: { type: 'array', items: { type: 'string' } }, current_session: { type: 'string', enum: ['Asia', 'London', 'NewYork'] } }, required: ['pair'] } } },
   { type: 'function', function: { name: 'find_similar_chart_setups', description: 'Сетапҳои монанд аз рӯи шакли шамъҳо (pgvector + DTW).', parameters: { type: 'object', properties: { pair: { type: 'string' }, trade_id: { type: 'string' }, timeframe: { type: 'string', enum: ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1'] } }, required: ['pair'] } } },
   { type: 'function', function: { name: 'get_day_breakdown', description: 'Тафсилоти як рӯз: ҳамаи савдоҳо бо чартҳо.', parameters: { type: 'object', properties: { date_iso: { type: 'string', description: 'YYYY-MM-DD' }, pair: { type: 'string' } }, required: ['date_iso'] } } },
+  { type: 'function', function: { name: 'analyze_market_chart', description: 'LOOK at the live market: renders real candlestick chart images (several timeframes) that you will SEE, plus exact structure numbers (trend, swings, ATR, EMA20/50, range) and the user\'s open positions/limit orders on this pair. Use for any market analysis, entry ideas, or checking a setup.', parameters: { type: 'object', properties: { pair: { type: 'string' }, timeframes: { type: 'array', items: { type: 'string', enum: ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1'] }, description: 'Default H4,H1,M15,M5' } }, required: ['pair'] } } },
+  { type: 'function', function: { name: 'strategy_edge', description: 'Deep evaluation of the user\'s own strategy from history: win rate, expectancy and R for the given conditions (pair, direction, session, tags, mood) separately and combined, best/worst moods and tags, discipline impact. Use to estimate the probability that the user\'s strategy works for a setup.', parameters: { type: 'object', properties: { pair: { type: 'string' }, direction: { type: 'string', enum: ['BUY', 'SELL'] }, session: { type: 'string', enum: ['Asia', 'London', 'NewYork'] }, tags: { type: 'array', items: { type: 'string' } }, mood: { type: 'string' }, days: { type: 'integer', minimum: 1, maximum: 3650 } } } } },
+  { type: 'function', function: { name: 'place_trade', description: 'Record a trade/setup for the user WITHOUT asking again when the user states it (e.g. "I bought gold at 3650, SL 3640, TP 3680" or "put a limit buy at ..."). order_type market = opened now (entry_price omitted → current price; given → that price); limit = pending order filled automatically when price reaches entry_price. SL/TP are executed automatically by the server.', parameters: { type: 'object', properties: { pair: { type: 'string' }, direction: { type: 'string', enum: ['BUY', 'SELL'] }, order_type: { type: 'string', enum: ['market', 'limit'] }, entry_price: { type: 'number' }, sl: { type: 'number' }, tp: { type: 'number' }, lot: { type: 'number' }, leverage: { type: 'integer' }, timeframe: { type: 'string', enum: ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1'] }, note: { type: 'string' }, tags: { type: 'array', items: { type: 'string' } }, mood: { type: 'string' } }, required: ['pair', 'direction'] } } },
+  { type: 'function', function: { name: 'close_trade', description: 'Close an open trade at the current market price, or cancel a pending limit order, when the user asks.', parameters: { type: 'object', properties: { trade_id: { type: 'string' } }, required: ['trade_id'] } } },
 ];
 
 export const TOOL_LABELS: Record<string, string> = {
-  get_portfolio_stats: 'Ҳисоби омор…',
-  query_trades_and_notes: 'Ҷустуҷӯи савдоҳо…',
-  get_trade_with_chart: 'Боркунии чарт…',
-  detect_behavioral_mistakes: 'Таҳлили хатогиҳо…',
-  assess_psychological_and_trade_risk: 'Арзёбии хатар…',
-  find_similar_chart_setups: 'Ҷустуҷӯи монандӣ…',
-  get_day_breakdown: 'Таҳлили рӯз…',
+  analyze_market_chart: 'Смотрю график…', strategy_edge: 'Оцениваю стратегию…', place_trade: 'Записываю сделку…', close_trade: 'Закрываю сделку…',
+  get_portfolio_stats: 'Считаю статистику…', query_trades_and_notes: 'Ищу сделки…', get_trade_with_chart: 'Загружаю график…',
+  detect_behavioral_mistakes: 'Анализ ошибок…', assess_psychological_and_trade_risk: 'Оценка риска…', find_similar_chart_setups: 'Поиск похожих…', get_day_breakdown: 'Разбор дня…',
 };
-export const TRADE_TOOLS = new Set(['query_trades_and_notes', 'get_trade_with_chart', 'detect_behavioral_mistakes', 'get_day_breakdown']);
+export const TOOL_LABELS_EN: Record<string, string> = {
+  analyze_market_chart: 'Looking at the chart…', strategy_edge: 'Evaluating strategy…', place_trade: 'Recording trade…', close_trade: 'Closing trade…',
+  get_portfolio_stats: 'Computing stats…', query_trades_and_notes: 'Searching trades…', get_trade_with_chart: 'Loading chart…',
+  detect_behavioral_mistakes: 'Analyzing mistakes…', assess_psychological_and_trade_risk: 'Assessing risk…', find_similar_chart_setups: 'Finding similar…', get_day_breakdown: 'Day breakdown…',
+};
+export const TRADE_TOOLS = new Set(['place_trade', 'close_trade', 'query_trades_and_notes', 'get_trade_with_chart', 'detect_behavioral_mistakes', 'get_day_breakdown']);
 
 // ---------------------------------------------------------------------------
 type Args = Record<string, unknown>;
@@ -108,6 +115,10 @@ export async function runTool(name: string, args: Args, ctx: ToolCtx): Promise<T
     case 'assess_psychological_and_trade_risk': return risk(args, ctx);
     case 'find_similar_chart_setups': return similar(args, ctx);
     case 'get_day_breakdown': return day(args, ctx);
+    case 'analyze_market_chart': return marketChart(args, ctx);
+    case 'strategy_edge': return strategyEdge(args, ctx);
+    case 'place_trade': return placeTrade(args, ctx);
+    case 'close_trade': return closeTrade(args, ctx);
     default: return { result: { error: 'unknown tool' }, blocks: [] };
   }
 }
@@ -327,4 +338,123 @@ async function day(a: Args, ctx: ToolCtx): Promise<ToolOut> {
     trades: rows.map((t) => ({ id: t.id, pair: t.pair, direction: t.direction, time: fmtTime(t.opened_at, ctx.tz), pnl: t.pnl, rr: t.rr, mood: t.mood })),
   }, ...(await charts(rows, ctx.userId, 4))];
   return { result: { date, pnl, count: rows.length, trades: rows.map((t) => brief(t, ctx.tz)) }, blocks };
+}
+
+// ------------------------------------------------------------------ trader tools
+const LIVE_COLS = 'id,pair,direction,status,order_type,entry_price,sl,tp,lot,opened_at';
+
+async function marketChart(a: Args, ctx: ToolCtx): Promise<ToolOut> {
+  const pair = (str(a, 'pair') ?? 'XAUUSD').toUpperCase();
+  const inst = await getInstrument(pair);
+  if (!inst) return { result: { error: `instrument ${pair} not found` }, blocks: [] };
+  const tfs = (Array.isArray(a.timeframes) && a.timeframes.length ? (a.timeframes as string[]) : ['H4', 'H1', 'M15', 'M5']).filter(isTimeframe).slice(0, 4) as Timeframe[];
+  const { data: live } = await ctx.sb.from('trades').select(LIVE_COLS).eq('pair', pair).in('status', ['OPEN', 'PENDING']);
+  const levels: Level[] = [];
+  for (const t of live ?? []) {
+    const pend = t.status === 'PENDING';
+    levels.push({ price: Number(t.entry_price), label: `${pend ? 'LIMIT' : 'ENTRY'} ${t.direction}`, color: pend ? '#9AA0AB' : '#ECEEF2', dashed: true });
+    if (t.sl != null) levels.push({ price: Number(t.sl), label: 'SL', color: '#E05A5A', dashed: true });
+    if (t.tp != null) levels.push({ price: Number(t.tp), label: 'TP', color: '#3ECF8E', dashed: true });
+  }
+  const frames = await Promise.all(tfs.map(async (tf) => {
+    try {
+      const r = await getCandles({ symbol: pair, tf, limit: 200, userId: ctx.userId });
+      const img = await chartPng(r.candles, { title: `${pair} ${tf}`, decimals: r.decimals, levels });
+      return { tf, structure: structure(r.candles, r.decimals), img, decimals: r.decimals, candles: r.candles };
+    } catch (e) { return { tf, error: (e as Error).message, img: null, structure: null, decimals: 2, candles: [] as Candle[] }; }
+  }));
+  const main = frames.find((f) => f.candles.length) ;
+  const blocks: UIBlock[] = [];
+  const open = (live ?? [])[0];
+  if (main && main.candles.length) {
+    blocks.push({
+      type: 'inline_chart', symbol: pair, timeframe: main.tf, decimals: main.decimals, candles: main.candles.slice(-90),
+      trade: open ? { id: open.id, direction: open.direction, entry: Number(open.entry_price), exit: null, sl: open.sl == null ? null : Number(open.sl), tp: open.tp == null ? null : Number(open.tp), pnl: 0, opened_at: Math.floor(Date.parse(open.opened_at) / 1000), closed_at: null }
+        : { id: '', direction: 'BUY', entry: main.candles.at(-1)!.close, exit: null, sl: null, tp: null, pnl: 0, opened_at: main.candles.at(-1)!.time, closed_at: null },
+    } as UIBlock);
+  }
+  return {
+    result: { pair, utc_now: new Date().toISOString(), frames: frames.map((f) => ({ timeframe: f.tf, structure: f.structure, error: (f as { error?: string }).error, image_attached: !!f.img })), open_positions_and_orders: live ?? [] },
+    blocks,
+    images: frames.filter((f) => f.img).map((f) => ({ label: `${pair} ${f.tf}`, url: f.img! })),
+  };
+}
+
+function stat(rows: TradeRow[]) {
+  const n = rows.length; if (!n) return { trades: 0 };
+  const wins = rows.filter((t) => t.pnl > 0).length;
+  const net = rows.reduce((s, t) => s + t.pnl, 0);
+  return { trades: n, win_rate_pct: round((wins / n) * 100, 1), net_pnl: round(net), expectancy: round(net / n), avg_r: round(rows.reduce((s, t) => s + t.rr, 0) / n, 2) };
+}
+
+async function strategyEdge(a: Args, ctx: ToolCtx): Promise<ToolOut> {
+  const all = (await loadTrades(ctx, { days: int(a, 'days'), limit: 5000 })).filter((t) => t.status === 'CLOSED');
+  const pair = str(a, 'pair')?.toUpperCase(); const dir = str(a, 'direction'); const ses = str(a, 'session'); const mood = str(a, 'mood');
+  const tags = (Array.isArray(a.tags) ? (a.tags as string[]) : []).map((t) => t.toLowerCase().replace(/^#/, ''));
+  const hasTag = (t: TradeRow) => tags.some((x) => t.tags.some((y) => y.toLowerCase().replace(/^#/, '') === x));
+  const by = <K extends string>(f: (t: TradeRow) => K | null | undefined) => {
+    const m = new Map<string, TradeRow[]>();
+    for (const t of all) { const k = f(t); if (k) m.set(k, [...(m.get(k) ?? []), t]); }
+    return [...m.entries()].map(([k, v]) => ({ key: k, ...stat(v) })).filter((x) => x.trades >= 2).sort((x, y) => (y.expectancy ?? 0) - (x.expectancy ?? 0));
+  };
+  const combined = all.filter((t) => (!pair || t.pair === pair) && (!dir || t.direction === dir) && (!ses || t.session === ses) && (!mood || t.mood === mood) && (!tags.length || hasTag(t)));
+  return {
+    result: {
+      overall: stat(all),
+      filters: {
+        pair: pair ? stat(all.filter((t) => t.pair === pair)) : undefined,
+        direction: dir ? stat(all.filter((t) => t.direction === dir)) : undefined,
+        session: ses ? stat(all.filter((t) => t.session === ses)) : undefined,
+        mood: mood ? stat(all.filter((t) => t.mood === mood)) : undefined,
+        tags: tags.length ? stat(all.filter(hasTag)) : undefined,
+        all_conditions_combined: stat(combined),
+      },
+      by_mood: by((t) => t.mood), by_tag: (() => { const m = new Map<string, TradeRow[]>(); for (const t of all) for (const g of t.tags) m.set(g, [...(m.get(g) ?? []), t]); return [...m.entries()].map(([k, v]) => ({ key: k, ...stat(v) })).filter((x) => x.trades >= 2).sort((x, y) => (y.expectancy ?? 0) - (x.expectancy ?? 0)); })(),
+      by_session: by((t) => t.session), by_direction: by((t) => t.direction),
+      discipline: { full: stat(all.filter((t) => t.discipline_score >= 100)), broken: stat(all.filter((t) => t.discipline_score < 100)) },
+      note: 'Small samples (<10 trades) are weak evidence — say so.',
+    },
+    blocks: [],
+  };
+}
+
+async function placeTrade(a: Args, ctx: ToolCtx): Promise<ToolOut> {
+  const pair = (str(a, 'pair') ?? '').toUpperCase();
+  const num = (k: string) => (typeof a[k] === 'number' && Number.isFinite(a[k]) ? (a[k] as number) : typeof a[k] === 'string' && Number.isFinite(Number(a[k])) ? Number(a[k]) : undefined);
+  const { data: last } = await ctx.sb.from('trades').select('lot,leverage').order('created_at', { ascending: false }).limit(1);
+  const { data: prof } = await ctx.sb.from('profiles').select('default_leverage').eq('id', ctx.userId).maybeSingle();
+  const orderType = str(a, 'order_type') === 'limit' ? 'limit' : 'market';
+  const input = TradeCreateSchema.parse({
+    pair, direction: str(a, 'direction'), timeframe: str(a, 'timeframe') ?? 'M15', entry_price: num('entry_price'), sl: num('sl') ?? null, tp: num('tp') ?? null,
+    lot: num('lot') ?? Number(last?.[0]?.lot ?? 0.1), leverage: int(a, 'leverage') ?? Number(last?.[0]?.leverage ?? prof?.default_leverage ?? 500),
+    status: orderType === 'limit' ? 'PENDING' : 'OPEN', order_type: orderType, opened_at: new Date().toISOString(),
+    note: str(a, 'note') ?? '', mood: str(a, 'mood') ?? null, tags: Array.isArray(a.tags) ? (a.tags as string[]).slice(0, 10) : [],
+  });
+  const row = await buildTradeRow(ctx.userId, input, { source: 'manual' });
+  const { data, error } = await ctx.sb.from('trades').insert(row).select(COLS).single();
+  if (error) return { result: { error: error.message }, blocks: [] };
+  const t = norm(data);
+  const b = await chartBlock(t, ctx.userId);
+  return { result: { placed: brief(t, ctx.tz), order_type: orderType, auto_execution: 'SL/TP (and limit fill) are executed automatically by the server' }, blocks: b ? [b] : [] };
+}
+
+async function closeTrade(a: Args, ctx: ToolCtx): Promise<ToolOut> {
+  const id = str(a, 'trade_id') ?? '';
+  const { data: cur } = await ctx.sb.from('trades').select('*').eq('id', id).maybeSingle();
+  if (!cur) return { result: { error: 'trade not found' }, blocks: [] };
+  if (cur.status === 'PENDING') {
+    const { error } = await ctx.sb.from('trades').delete().eq('id', id);
+    return { result: error ? { error: error.message } : { cancelled: id }, blocks: [] };
+  }
+  if (cur.status !== 'OPEN') return { result: { error: 'trade is already closed' }, blocks: [] };
+  const inst = await getInstrument(cur.pair);
+  const exit = inst ? await livePrice(inst) : null;
+  if (exit == null) return { result: { error: 'no live price' }, blocks: [] };
+  const merged = TradeCreateSchema.parse({ ...cur, entry_price: Number(cur.entry_price), sl: cur.sl == null ? null : Number(cur.sl), tp: cur.tp == null ? null : Number(cur.tp), lot: Number(cur.lot), commission: Number(cur.commission), swap: Number(cur.swap), exit_price: exit, status: 'CLOSED', opened_at: new Date(cur.opened_at).toISOString(), closed_at: new Date().toISOString(), note: cur.note ?? '' });
+  const row = await buildTradeRow(ctx.userId, merged);
+  const upd: Record<string, unknown> = { ...row, close_reason: 'manual' }; delete upd.user_id;
+  const { data, error } = await ctx.sb.from('trades').update(upd).eq('id', id).select(COLS).single();
+  if (error) return { result: { error: error.message }, blocks: [] };
+  const t = norm(data); const b = await chartBlock(t, ctx.userId);
+  return { result: { closed: brief(t, ctx.tz) }, blocks: b ? [b] : [] };
 }
