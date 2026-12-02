@@ -64,19 +64,21 @@ val EaseOut = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
 /** Интихобгари фишурда (M15 v, 1:500 v) — popover-и ҳамвори дохилӣ */
 @Composable
-fun <T> InAppSelect(value: T, options: List<Pair<T, String>>, onChange: (T) -> Unit, mono: Boolean = true, modifier: Modifier = Modifier, textColor: androidx.compose.ui.graphics.Color = C.TextPrimary, fill: Boolean = false) {
+fun <T> InAppSelect(value: T, options: List<Pair<T, String>>, onChange: (T) -> Unit, mono: Boolean = true, modifier: Modifier = Modifier, textColor: androidx.compose.ui.graphics.Color = C.TextPrimary, fill: Boolean = false, bare: Boolean = false, alignEnd: Boolean = false) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         Row(
-            (if (fill) Modifier.fillMaxWidth() else Modifier).clip(RoundedCornerShape(R2.Ctl)).background(C.Canvas)
+            if (bare) Modifier.clip(RoundedCornerShape(R2.Ctl)).clickable { open = !open }.padding(horizontal = 6.dp, vertical = 6.dp)
+            else (if (fill) Modifier.fillMaxWidth() else Modifier).clip(RoundedCornerShape(R2.Ctl)).background(C.Canvas)
                 .border(1.dp, if (open) C.Active else C.Hairline, RoundedCornerShape(R2.Ctl)).clickable { open = !open }.padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(options.firstOrNull { it.first == value }?.second ?: value.toString(), style = if (mono) T.mono(11, color = textColor) else T.sans(11, color = textColor))
             Icon(Ic.ChevronDown, null, tint = C.TextSecondary, modifier = Modifier.padding(start = 6.dp).size(12.dp).graphicsLayer { rotationZ = if (open) 180f else 0f })
         }
-        if (open) Popup(alignment = Alignment.TopStart, offset = IntOffset(0, with(LocalDensity.current) { 34.dp.roundToPx() }), onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
-            Column(Modifier.widthIn(min = 120.dp).heightIn(max = 280.dp).surface().verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
+        if (open) Popup(alignment = if (alignEnd) Alignment.TopEnd else Alignment.TopStart, offset = IntOffset(0, with(LocalDensity.current) { 34.dp.roundToPx() }), onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
+            // Compact list right under the control (intrinsic width — never full screen)
+            Column(Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max).widthIn(min = if (fill) 120.dp else 92.dp, max = 220.dp).heightIn(max = 300.dp).surface().verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
                 options.forEach { (v, label) ->
                     Row(Modifier.fillMaxWidth().clickable { onChange(v); open = false }.padding(horizontal = 12.dp, vertical = 9.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(label, style = if (mono) T.mono(12, color = if (v == value) C.Emerald else C.TextPrimary) else T.sans(12, color = if (v == value) C.Emerald else C.TextPrimary))

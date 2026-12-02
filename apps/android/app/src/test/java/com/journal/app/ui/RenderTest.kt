@@ -81,4 +81,18 @@ class RenderTest {
         rule.setContent { JournalTheme { Column(Modifier.size(380.dp, 520.dp).background(C.Canvas).padding(16.dp).testTag("shot")) { Markdown(md, Modifier.fillMaxWidth()) } } }
         save("markdown")
     }
+
+    @Test fun emotionsRender() {
+        rule.setContent { JournalTheme { Column(Modifier.size(400.dp, 560.dp).background(C.Canvas).padding(14.dp).testTag("shot"), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+            com.journal.app.ui.components.Emo.all.chunked(5).forEach { row ->
+                androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+                    row.forEach { e -> com.journal.app.ui.screens.MoodPill(e, e.ru, small = true) }
+                }
+            }
+            androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+                com.journal.app.ui.screens.TagPill("#SMC"); com.journal.app.ui.screens.TagPill("#Breakout", selected = false)
+            }
+        } } }
+        save("emotions")
+    }
 }

@@ -1,4 +1,5 @@
 'use client';
+import { authHeaders } from './auth';
 /**
  * Скриншотҳо: пеш аз боркунӣ ба WEBP (≤ 1600px) фишурда мешаванд (сарфаи ҷои Supabase)
  * ва тавассути сервер (/api/media/upload) ба сабадаи хусусӣ меравад.
@@ -26,7 +27,7 @@ export async function uploadScreenshot(tradeId: string | null, file: File): Prom
   const fd = new FormData();
   fd.append('file', new File([blob], 'shot.webp', { type: 'image/webp' }));
   if (tradeId) fd.append('trade_id', tradeId);
-  const res = await fetch('/api/media/upload', { method: 'POST', body: fd });
+  const res = await fetch('/api/media/upload', { method: 'POST', body: fd, headers: await authHeaders() });
   if (!res.ok) throw new ApiError(res.status, t('Боркунии расм иҷро нашуд'));
   return ((await res.json()) as { path: string }).path;
 }

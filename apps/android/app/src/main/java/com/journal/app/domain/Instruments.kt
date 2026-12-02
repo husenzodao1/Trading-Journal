@@ -9,10 +9,10 @@ object Instruments {
         "OPUSDT" to 4, "INJUSDT" to 3, "TIAUSDT" to 4, "ATOMUSDT" to 3, "ETCUSDT" to 3, "FILUSDT" to 3, "RENDERUSDT" to 3, "FETUSDT" to 4, "AAVEUSDT" to 2, "WIFUSDT" to 4)
     private val fx = listOf("EURUSD", "GBPUSD", "USDJPY", "USDCHF", "AUDUSD", "USDCAD", "NZDUSD", "EURGBP", "EURJPY", "GBPJPY", "EURCHF", "EURAUD", "EURCAD", "EURNZD", "GBPAUD", "GBPCAD", "GBPCHF", "AUDJPY", "CADJPY", "CHFJPY")
     private val other = listOf(
-        listOf("XAUUSD", "Тилло / USD", "commodity_future", "GC=F", "100", "2"), listOf("XAGUSD", "Нуқра / USD", "commodity_future", "SI=F", "5000", "3"),
-        listOf("XPTUSD", "Платина / USD", "commodity_future", "PL=F", "100", "2"), listOf("XPDUSD", "Палладий / USD", "commodity_future", "PA=F", "100", "2"),
-        listOf("USOIL", "Нафти WTI", "commodity_future", "CL=F", "1000", "2"), listOf("UKOIL", "Нафти Brent", "commodity_future", "BZ=F", "1000", "2"),
-        listOf("NATGAS", "Гази табиӣ", "commodity_future", "NG=F", "10000", "3"), listOf("US30", "Dow Jones 30", "index_future", "YM=F", "1", "0"),
+        listOf("XAUUSD", "Gold / USD", "commodity_future", "GC=F", "100", "2"), listOf("XAGUSD", "Silver / USD", "commodity_future", "SI=F", "5000", "3"),
+        listOf("XPTUSD", "Platinum / USD", "commodity_future", "PL=F", "100", "2"), listOf("XPDUSD", "Palladium / USD", "commodity_future", "PA=F", "100", "2"),
+        listOf("USOIL", "WTI Crude Oil", "commodity_future", "CL=F", "1000", "2"), listOf("UKOIL", "Brent Crude Oil", "commodity_future", "BZ=F", "1000", "2"),
+        listOf("NATGAS", "Natural Gas", "commodity_future", "NG=F", "10000", "3"), listOf("US30", "Dow Jones 30", "index_future", "YM=F", "1", "0"),
         listOf("NAS100", "Nasdaq 100", "index_future", "NQ=F", "1", "2"), listOf("SPX500", "S&P 500", "index_future", "ES=F", "1", "2"),
     )
     val list: List<InstrumentDto> = buildList {

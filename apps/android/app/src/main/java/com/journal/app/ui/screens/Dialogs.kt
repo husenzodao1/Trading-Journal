@@ -75,8 +75,8 @@ fun NewTradeDialog(vm: AppViewModel) {
     val tax by vm.taxonomies.collectAsState()
     val profile by vm.profile.collectAsState()
     val inst = vm.instrument(vm.activePair)
-    val scope = rememberCoroutineScope()
     fun opts(t: String) = tax.filter { it.type == t }.map { it.label }
+    var limit by remember { mutableStateOf(false) }
     var buy by remember { mutableStateOf(true) }
     var entry by remember { mutableStateOf("") }
     var sl by remember { mutableStateOf("") }; var tp by remember { mutableStateOf("") }
@@ -84,17 +84,13 @@ fun NewTradeDialog(vm: AppViewModel) {
     var lev by remember { mutableStateOf(profile?.defaultLeverage ?: 500) }
     val now = ZonedDateTime.now(Fmt.zone(vm.tz))
     var time by remember { mutableStateOf(String.format(java.util.Locale.US, "%02d:%02d", now.hour, now.minute)) }
-    var tags by remember { mutableStateOf(listOf<String>()) }
-    var mood by remember { mutableStateOf(opts("mood").firstOrNull()) }
-    var rules by remember { mutableStateOf(opts("rule")) }
-    var note by remember { mutableStateOf("") }
     var quote by remember { mutableStateOf<Double?>(null) }
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { quote = vm.journal.quote(vm.activePair) }
     val dec = inst?.decimals ?: 2
 
-    // Нархи даромад холӣ → нархи ҷории бозор (сервер низ ҳамин тавр мекунад)
-    val entryEff = num(entry) ?: quote
+    // Market: empty price → current market price (the server does the same)
+    val entryEff = num(entry) ?: if (limit) null else quote
     val m = entryEff?.let { e -> num(lot)?.let { l -> MathInput(vm.activePair, AssetClass.of(inst?.assetClass), inst?.contractSize ?: 1.0, buy, e, num(sl), num(sl), l, lev) } }
     val margin = m?.let(TradeMath::margin) ?: 0.0
     val rr = m?.let { TradeMath.rr(it.buy, it.entry, num(tp), it.sl) } ?: 0.0
@@ -102,21 +98,29 @@ fun NewTradeDialog(vm: AppViewModel) {
 
     FlatDialog(tr("Сабти нав"), vm.activePair, onClose = { vm.newTradeOpen = false }) {
         Column(Modifier.heightIn(max = 620.dp).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Market / Limit
+            Row(Modifier.fillMaxWidth().surface(R2.Ctl, C.Canvas).padding(3.dp)) {
+                listOf(false to tr("Рыночный"), true to tr("Лимитный")).forEach { (v, l) ->
+                    val on = limit == v
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(R2.Pill)).background(if (on) C.Elevated else C.Canvas).clickable { limit = v }.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                        Text(l, style = T.sans(12, if (on) FontWeight.SemiBold else FontWeight.Normal, if (on) C.TextPrimary else C.TextSecondary))
+                    }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(true to "BUY", false to "SELL").forEach { (b, l) ->
                     val on = buy == b; val col = if (b) C.Emerald else C.Danger
                     Box(Modifier.weight(1f).clip(RoundedCornerShape(R2.Ctl)).background(if (on) col.copy(alpha = 0.15f) else C.Canvas).border(1.dp, if (on) col else C.Hairline, RoundedCornerShape(R2.Ctl)).clickable { buy = b }.padding(9.dp), contentAlignment = Alignment.Center) {
-                        Text(l, style = T.mono(12, FontWeight.SemiBold, if (on) col else C.TextSecondary))
+                        Text(if (limit) "$l LIMIT" else l, style = T.mono(12, FontWeight.SemiBold, if (on) col else C.TextSecondary))
                     }
                 }
             }
             Column {
-                Label(tr("Нархи даромад"))
+                Label(if (limit) tr("Цена лимита") else tr("Нархи даромад"))
                 Box(Modifier.fillMaxWidth()) {
                     Field(entry, { entry = it }, Modifier.fillMaxWidth(), placeholder = quote?.let { tr("Бозор: {p}", "p" to Fmt.price(it, dec)) } ?: "…")
                     if (quote == null) Spinner(12.dp, C.TextMuted, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp))
                 }
-                Text(tr("Холӣ монад — нархи ҷории бозор гирифта мешавад"), style = T.sans(10, color = C.TextMuted), modifier = Modifier.padding(top = 4.dp))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.weight(1f)) { Label("Stop-Loss"); Field(sl, { sl = it }, Modifier.fillMaxWidth()) }
@@ -125,35 +129,32 @@ fun NewTradeDialog(vm: AppViewModel) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.weight(1f)) { Label(if (inst?.assetClass == "stock") tr("Саҳмия") else tr("Ҳаҷм (Лот)")); Field(lot, { lot = it }, Modifier.fillMaxWidth()) }
                 Column(Modifier.weight(1f)) { Label(tr("Плечо")); InAppSelect(lev, LEVERAGES.map { it to "1:$it" }, { lev = it }, fill = true) }
-                Column(Modifier.weight(1f)) { Label(tr("Соат")); Field(time, { v -> val d = v.filter(Char::isDigit).take(4); time = if (d.length > 2) d.take(2) + ":" + d.drop(2) else d }, Modifier.fillMaxWidth(), placeholder = tr("ЧЧ:ДД")) }
+                if (!limit) Column(Modifier.weight(1f)) { Label(tr("Соат")); Field(time, { v -> val d = v.filter(Char::isDigit).take(4); time = if (d.length > 2) d.take(2) + ":" + d.drop(2) else d }, Modifier.fillMaxWidth(), placeholder = tr("ЧЧ:ДД")) }
             }
             Row(Modifier.fillMaxWidth().surface(R2.Ctl, C.Canvas).padding(horizontal = 12.dp, vertical = 10.dp)) {
                 Column(Modifier.weight(1f)) { Text(tr("Маржа"), style = T.sans(10, color = C.TextSecondary)); Text(Fmt.money(margin), style = T.mono(11, FontWeight.Medium)) }
                 Column(Modifier.weight(1f)) { Text("R:R", style = T.sans(10, color = C.TextSecondary)); Text(if (rr > 0) "1:" + String.format(java.util.Locale.US, "%.2f", rr) else "—", style = T.mono(11, FontWeight.Medium, if (rr > 0) C.Emerald else C.TextMuted)) }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) { Text(tr("Риск"), style = T.sans(10, color = C.TextSecondary)); Text(if (risk > 0) Fmt.money(risk) else "—", style = T.mono(11, FontWeight.SemiBold, if (risk > 0) C.Danger else C.TextMuted)) }
             }
-            Column { Label(tr("Тегҳо"))
-                ChipStrip(tr("#Тег"), Ic.Plus, onAdd = { v -> scope.launch { val l = vm.addTaxonomy("tag", v); tags = (tags + l).distinct() } }) { items(sortLabels((opts("tag") + tags).distinct())) { t -> Chip(t, t in tags, mono = true) { tags = if (t in tags) tags - t else tags + t } } } }
-            Column { Label(tr("Ҳолати равонӣ"))
-                ChipStrip(tr("Ҳолат..."), Ic.Plus, onAdd = { v -> scope.launch { mood = vm.addTaxonomy("mood", v) } }) { items(sortLabels((opts("mood") + listOfNotNull(mood)).distinct())) { x -> Chip(x, x == mood) { mood = if (mood == x) null else x } } } }
-            Column { Label(tr("Интизом"))
-                ChipStrip(tr("Қоида..."), Ic.Plus, onAdd = { v -> scope.launch { rules = (rules + vm.addTaxonomy("rule", v)).distinct() } }) { items(sortLabels((opts("rule") + rules).distinct())) { r -> Chip(r, r in rules, leading = if (r in rules) Ic.Check else Ic.Circle) { rules = if (r in rules) rules - r else rules + r } } } }
-            Column { Label(tr("Заметка")); Field(note, { note = it.take(10000) }, Modifier.fillMaxWidth(), placeholder = tr("Сабаби даромад..."), mono = false, number = false, singleLine = false, minLines = 2) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Бекор"), style = T.sans(12, color = C.TextSecondary), modifier = Modifier.clickable { vm.newTradeOpen = false }.padding(10.dp))
                 Spacer(Modifier.width(6.dp))
-                PrimaryButton(tr("Сабт"), busy = busy) {
+                PrimaryButton(if (limit) tr("Выставить") else tr("Сабт"), busy = busy) {
                     val e = num(entry); val l = num(lot)
                     if (entry.isNotBlank() && (e == null || e <= 0)) { vm.showToast(tr("Нархи даромад нодуруст аст")); return@PrimaryButton }
+                    if (limit && e == null) { vm.showToast(tr("Для лимитного ордера укажите цену")); return@PrimaryButton }
                     if (l == null || l <= 0) { vm.showToast(tr("Ҳаҷм нодуруст аст")); return@PrimaryButton }
-                    val hm = time.split(":").mapNotNull { it.toIntOrNull() }
-                    if (hm.size != 2 || hm[0] !in 0..23 || hm[1] !in 0..59) { vm.showToast(tr("Соат бояд ЧЧ:ДД бошад")); return@PrimaryButton }
-                    val opened = now.withHour(hm[0]).withMinute(hm[1]).withSecond(0).withNano(0)
+                    val opened = if (limit) now.withSecond(0).withNano(0) else {
+                        val hm = time.split(":").mapNotNull { it.toIntOrNull() }
+                        if (hm.size != 2 || hm[0] !in 0..23 || hm[1] !in 0..59) { vm.showToast(tr("Соат бояд ЧЧ:ДД бошад")); return@PrimaryButton }
+                        now.withHour(hm[0]).withMinute(hm[1]).withSecond(0).withNano(0)
+                    }
                     if (opened.toInstant().isAfter(Instant.now().plusSeconds(60))) { vm.showToast(tr("Вақт дар оянда буда наметавонад")); return@PrimaryButton }
-                    val allRules = (opts("rule") + rules).distinct()
+                    val rules = opts("rule")
                     busy = true
-                    vm.create(NewTradeReq(vm.activePair, if (buy) "BUY" else "SELL", vm.timeframe, e ?: quote, null, num(sl), num(tp), l, lev, "OPEN",
-                        opened.toInstant().toString(), null, note.trim(), mood, tags, allRules.map { RuleDto(it, it in rules) })) { ok -> busy = false; if (ok) vm.newTradeOpen = false }
+                    // After saving the app goes straight to the trade note (auto screenshots are attached there)
+                    vm.create(NewTradeReq(vm.activePair, if (buy) "BUY" else "SELL", vm.timeframe, e ?: quote, null, num(sl), num(tp), l, lev, if (limit) "PENDING" else "OPEN",
+                        opened.toInstant().toString(), null, "", null, emptyList(), rules.map { RuleDto(it, false) }, orderType = if (limit) "limit" else "market")) { ok -> busy = false; if (ok) vm.newTradeOpen = false }
                 }
             }
         }
@@ -226,7 +227,7 @@ fun SettingsDialog(vm: AppViewModel) {
                 Label(tr("Забон"))
                 val activity = LocalContext.current as? android.app.Activity
                 Row(Modifier.fillMaxWidth().surface(R2.Ctl, C.Canvas).padding(3.dp)) {
-                    listOf("tg" to "Тоҷикӣ", "ru" to "Русский").forEach { (code, name) ->
+                    listOf("ru" to "Русский", "en" to "English").forEach { (code, name) ->
                         val on = I18n.lang == code
                         Box(Modifier.weight(1f).clip(RoundedCornerShape(R2.Pill)).background(if (on) C.Elevated else C.Canvas).clickable(enabled = !on) {
                             activity?.let { I18n.set(it, code); it.recreate() }
@@ -234,6 +235,12 @@ fun SettingsDialog(vm: AppViewModel) {
                             Text(name, style = T.sans(12, if (on) FontWeight.Medium else FontWeight.Normal, if (on) C.TextPrimary else C.TextSecondary))
                         }
                     }
+                }
+            }
+            vm.api.auth.email?.let { mail ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(mail, style = T.mono(11, color = C.TextSecondary), modifier = Modifier.weight(1f), maxLines = 1)
+                    GhostButton(tr("Выйти"), icon = Ic.LogOut, tint = C.TextMuted) { vm.settingsOpen = false; vm.api.auth.signOut() }
                 }
             }
         }

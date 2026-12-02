@@ -63,8 +63,34 @@ async function ownerSession() {
   return ownerPending;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function requireUser(_req?: Request): Promise<AuthCtx> {
+/** AUTH_MODE: 'owner' (no sign-in, server uses the owner account) | 'google' (Bearer token from Google sign-in required) */
+export const authMode = (): 'owner' | 'google' => (process.env.AUTH_MODE === 'google' ? 'google' : 'owner');
+const allowed = () => (process.env.ALLOWED_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+const tokenCache = new Map<string, { user: User; exp: number }>();
+
+/**
+ * Who is calling:
+ *  • Authorization: Bearer <Supabase JWT> (Google sign-in) → verified, and only ALLOWED_EMAILS may use the app;
+ *  • no token and AUTH_MODE=owner → the owner account (single-user mode).
+ */
+export async function requireUser(req?: Request): Promise<AuthCtx> {
+  const bearer = req?.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1];
+  if (bearer) {
+    let hit = tokenCache.get(bearer);
+    if (!hit || hit.exp < Date.now()) {
+      const { url, anon } = supabaseEnv();
+      const c = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+      const { data, error } = await c.auth.getUser(bearer);
+      if (error || !data.user) throw new HttpError(401, 'Сессия истекла — войдите снова');
+      hit = { user: data.user, exp: Date.now() + 60_000 };
+      if (tokenCache.size > 200) tokenCache.clear();
+      tokenCache.set(bearer, hit);
+    }
+    const list = allowed();
+    if (list.length && !list.includes((hit.user.email ?? '').toLowerCase())) throw new HttpError(403, 'Нет доступа к этому журналу');
+    return { user: hit.user, sb: userClient(bearer), jwt: bearer };
+  }
+  if (authMode() === 'google') throw new HttpError(401, 'Войдите через Google');
   const o = await ownerSession();
   return { user: o.user, sb: userClient(o.jwt), jwt: o.jwt };
 }

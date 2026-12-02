@@ -17,21 +17,29 @@ import { AIView } from './ai/AIView';
 import { NewTradeModal } from './modals/NewTradeModal';
 import { SettingsModal } from './modals/SettingsModal';
 import { Toast, Lightbox } from './ui/misc';
+import { LoginScreen } from './LoginScreen';
+import { needsSignIn } from '@/lib/client/auth';
 
 export function AppShell() {
   const [err, setErr] = useState<string | null>(null);
+  const [gate, setGate] = useState<'check' | 'login' | 'ok'>('check');
   const { loaded, view, bootstrap, set } = useApp();
   const desktop = useIsDesktop();
   useBackStack();
 
   useEffect(() => {
     document.documentElement.lang = getLang();
+    needsSignIn().then((need) => setGate(need ? 'login' : 'ok')).catch(() => setGate('ok'));
+  }, []);
+  useEffect(() => {
+    if (gate !== 'ok') return;
     bootstrap().then(() => track('app_open', { metadata: { w: window.innerWidth } })).catch((e) => setErr((e as Error).message));
     return () => { void flush(true); };
-  }, [bootstrap]);
+  }, [bootstrap, gate]);
 
   useEffect(() => { if (desktop) set({ drawerOpen: false }); }, [desktop, set]);
 
+  if (gate === 'login') return <LoginScreen />;
   if (err) {
     return (
       <div className="flex h-[100dvh] flex-col items-center justify-center gap-3 bg-canvas p-6 text-center">
@@ -41,7 +49,7 @@ export function AppShell() {
       </div>
     );
   }
-  if (!loaded) return <div className="flex h-[100dvh] items-center justify-center bg-canvas"><Loader2 className="h-5 w-5 animate-spin text-txt-muted" /></div>;
+  if (gate === 'check' || !loaded) return <div className="flex h-[100dvh] items-center justify-center bg-canvas"><Loader2 className="h-5 w-5 animate-spin text-txt-muted" /></div>;
 
   const isAI = view === 'ai';
   return (

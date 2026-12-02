@@ -69,6 +69,9 @@ object Ic {
     val StarFilled = icon("star-f", "M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z", fill = true)
     val Smartphone = icon("phone", rect(5f, 2f, 14f, 20f, 2f), "M12 18h.01")
     val ExternalLink = icon("ext", "M15 3h6v6", "M10 14 21 3", "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6")
+    val Notebook = icon("notebook", "M2 6h4", "M2 10h4", "M2 14h4", "M2 18h4", rect(4f, 2f, 16f, 20f, 2f), "M16 2v20")
+    val ArrowLeft = icon("arrow-left", "m12 19-7-7 7-7", "M19 12H5")
+    val Languages = icon("languages", "m5 8 6 6", "m4 14 6-6 2-3", "M2 5h12", "M7 2h1", "m22 22-5-10-5 10", "M14 18h6")
     val Loader = icon("loader", "M21 12a9 9 0 1 1-6.219-8.56")
     val Inbox = icon("inbox", "M22 12h-6l-2 3h-4l-2-3H2", "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z")
 }

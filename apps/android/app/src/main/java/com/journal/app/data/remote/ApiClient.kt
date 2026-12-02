@@ -40,17 +40,19 @@ class ApiException(val status: Int, message: String) : Exception(message)
 class ApiClient @Inject constructor(
     private val http: HttpClient,
     val json: Json,
+    val auth: com.journal.app.data.auth.AuthStore,
 ) {
     private val base = BuildConfig.API_BASE_URL.trimEnd('/')
 
-    /** Реҷаи як соҳиб: сервер худаш ҳисоби соҳибро истифода мебарад — токен лозим нест */
-    @Suppress("UnusedReceiverParameter") private fun HttpRequestBuilder.auth() = Unit
+    /** Google sign-in → Bearer token; owner mode → no token (the server uses the owner account) */
+    private suspend fun HttpRequestBuilder.auth() { auth.accessToken()?.let { header(HttpHeaders.Authorization, "Bearer $it") } }
 
     private suspend fun <T> decode(r: HttpResponse, s: KSerializer<T>): T {
         val text = r.bodyAsText()
         if (!r.status.isSuccess()) {
             val msg = runCatching { json.decodeFromString(ErrorDto.serializer(), text).error }.getOrNull()
-            throw ApiException(r.status.value, msg ?: "Хатогӣ (${r.status.value})")
+            if (r.status.value == 401 && auth.email != null) auth.signOut() // token rejected → back to the sign-in screen
+            throw ApiException(r.status.value, msg ?: (tr("Ошибка") + " ${r.status.value}"))
         }
         return json.decodeFromString(s, text)
     }
@@ -82,6 +84,10 @@ class ApiClient @Inject constructor(
     suspend fun conversations() = get("/api/ai/conversations", ConversationsDto.serializer()).items
     suspend fun messages(id: String) = get("/api/ai/conversations/$id", MessagesDto.serializer())
     suspend fun stopChat(id: String) = postJson("/api/ai/stop", buildJsonObject { put("conversation_id", id) }, JsonObject.serializer())
+    suspend fun sweep() = postJson("/api/trades/sweep", JsonObject(emptyMap()), JsonObject.serializer())
+    suspend fun createNote(n: NoteDto) = post("/api/notes", n, NoteDto.serializer(), NoteEnvelope.serializer()).note
+    suspend fun patchNote(id: String, body: JsonObject) = patchJson("/api/notes/$id", body, NoteEnvelope.serializer()).note
+    suspend fun deleteTrade(id: String) = delete("/api/trades/$id")
     suspend fun storageStatus() = get("/api/storage/status", StorageStatusDto.serializer())
     suspend fun offloadBundles(limit: Int) = postJson("/api/storage/offload", buildJsonObject { put("limit", limit) }, OffloadResp.serializer())
     suspend fun confirmOffload(r: ConfirmReq) = post("/api/storage/offload/confirm", r, ConfirmReq.serializer(), ConfirmResp.serializer())
@@ -94,10 +100,11 @@ class ApiClient @Inject constructor(
 
     /** Боркунии скриншот тавассути сервер (/api/media/upload) → path дар сабадаи хусусӣ */
     suspend fun uploadMedia(tradeId: String?, bytes: ByteArray, mime: String): String {
+        val token = auth.accessToken()
         val r = http.submitFormWithBinaryData("$base/api/media/upload", formData {
             append("file", bytes, Headers.build { append(HttpHeaders.ContentType, mime); append(HttpHeaders.ContentDisposition, "filename=\"shot.webp\"") })
             if (tradeId != null) append("trade_id", tradeId)
-        })
+        }) { token?.let { header(HttpHeaders.Authorization, "Bearer $it") } }
         return decode(r, JsonObject.serializer())["path"]?.let { (it as kotlinx.serialization.json.JsonPrimitive).content } ?: throw ApiException(500, tr("Боркунии расм иҷро нашуд"))
     }
 

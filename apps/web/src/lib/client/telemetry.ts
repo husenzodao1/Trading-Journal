@@ -1,4 +1,5 @@
 'use client';
+import { authHeaders } from './auth';
 /** Телеметрияи рафтор: навбат + ирсоли бастаӣ (ҳар 10с ё ҳангоми пинҳон шудани саҳифа) */
 
 type Ev = { event_type: string; pair?: string | null; trade_id?: string | null; metadata?: Record<string, unknown>; created_at: string };
@@ -18,6 +19,6 @@ export async function flush(keepalive = false) {
   if (!queue.length) return;
   const events = queue.splice(0, 100);
   try {
-    await fetch('/api/telemetry', { method: 'POST', keepalive, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ events }) });
+    await fetch('/api/telemetry', { method: 'POST', keepalive, headers: { ...(await authHeaders()), 'Content-Type': 'application/json' }, body: JSON.stringify({ events }) });
   } catch { queue.unshift(...events.slice(0, 50)); }
 }

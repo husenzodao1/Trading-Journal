@@ -226,3 +226,16 @@ fun PulseDot(color: Color = C.TextSecondary, size: Dp = 7.dp) {
     val a by t.animateFloat(0.25f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(700), androidx.compose.animation.core.RepeatMode.Reverse), label = "a")
     Box(Modifier.size(size).clip(RoundedCornerShape(50)).background(color.copy(alpha = a)))
 }
+
+/** Search input with the magnifier inside the placeholder area (same style everywhere) */
+@Composable
+fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
+    Row(modifier.clip(RoundedCornerShape(R2.Ctl)).background(C.Canvas).border(1.dp, C.Hairline, RoundedCornerShape(R2.Ctl)).padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Ic.Search, null, tint = C.TextMuted, modifier = Modifier.size(14.dp))
+        Box(Modifier.weight(1f).padding(start = 8.dp)) {
+            if (value.isEmpty()) Text(placeholder, style = T.sans(12, color = C.TextMuted), maxLines = 1)
+            BasicTextField(value, onChange, singleLine = true, textStyle = T.sans(12), cursorBrush = SolidColor(C.Emerald), modifier = Modifier.fillMaxWidth())
+        }
+        if (value.isNotEmpty()) Icon(Ic.X, null, tint = C.TextMuted, modifier = Modifier.size(14.dp).tap { onChange("") })
+    }
+}

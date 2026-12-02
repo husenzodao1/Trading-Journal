@@ -8,11 +8,13 @@ import type { Metadata, Viewport } from 'next';
 // Ҳуруфҳо худ-хост мешаванд (бе вобастагӣ ба Google Fonts ҳангоми сохтан)
 import '@fontsource-variable/inter/wght.css';
 import '@fontsource-variable/jetbrains-mono/wght.css';
+import '@fontsource/instrument-serif/400.css';
+import '@fontsource/instrument-serif/400-italic.css';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Журнали савдо',
-  description: 'Журнали савдо ва таҳлилгари AI',
+  title: 'Trade Atlas',
+  description: 'Trading journal with an AI analyst',
   robots: { index: false, follow: false },
 };
 
@@ -27,7 +29,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="tg">
+    <html lang="ru">
       <body className="bg-canvas text-txt-primary font-sans antialiased">{children}</body>
     </html>
   );

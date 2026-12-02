@@ -1,15 +1,17 @@
 /**
- * Забонҳо: тоҷикӣ (асосӣ) ва русӣ.
- * Калиди тарҷума — худи матни тоҷикӣ; агар тарҷума набошад, матни тоҷикӣ нишон дода мешавад.
- * Параметрҳо: t('Барои {pair} сабт нест', { pair }).
+ * Interface languages: Russian (default) and English.
+ * Keys are source texts (legacy Tajik or Russian): RU = i18n.ru.ts, EN = i18n/ru-en.json (from the Russian text).
+ * Params: t('Барои {pair} сабт нест', { pair }).
  */
 import { RU } from './i18n.ru';
+import RU_EN from '../../../../i18n/ru-en.json';
 
-export type Lang = 'tg' | 'ru';
+const EN = RU_EN as Record<string, string>;
+export type Lang = 'ru' | 'en';
 const KEY = 'tj-lang';
-let current: Lang = 'tg';
+let current: Lang = 'ru';
 if (typeof window !== 'undefined') {
-  try { const v = localStorage.getItem(KEY); if (v === 'ru' || v === 'tg') current = v; } catch { /* */ }
+  try { const v = localStorage.getItem(KEY); if (v === 'ru' || v === 'en') current = v; } catch { /* */ }
 }
 
 export const getLang = (): Lang => current;
@@ -20,21 +22,22 @@ export function setLang(l: Lang) {
 }
 
 export function t(s: string, params?: Record<string, string | number>): string {
-  let out = current === 'ru' ? RU[s] ?? s : s;
+  const ru = RU[s] ?? s;
+  let out = current === 'en' ? EN[ru] ?? ru : ru;
   if (params) for (const [k, v] of Object.entries(params)) out = out.split(`{${k}}`).join(String(v));
   return out;
 }
 
 const MONTHS = {
-  tg: ['Январ', 'Феврал', 'Март', 'Апрел', 'Май', 'Июн', 'Июл', 'Август', 'Сентябр', 'Октябр', 'Ноябр', 'Декабр'],
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
   ru: ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'],
 };
 const MONTHS_SHORT = {
-  tg: ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'],
+  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
   ru: ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'],
 };
-const WD_SHORT = { tg: ['Душ', 'Сеш', 'Чор', 'Пан', 'Ҷум', 'Шан', 'Якш'], ru: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] };
-const WD_MINI = { tg: ['Дш', 'Сш', 'Чш', 'Пш', 'Ҷм', 'Шн', 'Яш'], ru: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] };
+const WD_SHORT = { en: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], ru: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] };
+const WD_MINI = { en: ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'], ru: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] };
 export const months = () => MONTHS[current];
 export const monthsShort = () => MONTHS_SHORT[current];
 export const weekdaysShort = () => WD_SHORT[current];

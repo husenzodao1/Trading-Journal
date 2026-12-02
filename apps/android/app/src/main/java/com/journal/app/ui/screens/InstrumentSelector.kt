@@ -63,8 +63,7 @@ fun InstrumentSelector(vm: AppViewModel) {
     val open = vm.popover == "instrument"
     Box {
         Row(
-            Modifier.clip(RoundedCornerShape(R2.Ctl)).background(C.Canvas).border(1.dp, if (open) C.Active else C.Hairline, RoundedCornerShape(R2.Ctl))
-                .clickable { vm.popover = if (open) null else "instrument" }.padding(horizontal = 10.dp, vertical = 5.dp),
+            Modifier.clip(RoundedCornerShape(R2.Ctl)).clickable { vm.popover = if (open) null else "instrument" }.padding(horizontal = 4.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(vm.activePair, style = T.mono(12, FontWeight.SemiBold, if (open) C.Emerald else C.TextPrimary))

@@ -44,7 +44,17 @@ import com.journal.app.i18n.tr
 import com.journal.app.ui.components.Spinner
 import com.journal.app.ui.chart.ChartTrade
 import com.journal.app.ui.chart.NativeChart
-import com.journal.app.ui.chart.TapEvent
+import com.journal.app.ui.chart.PendingLine
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import com.journal.app.ui.components.CountUpText
 import com.journal.app.ui.components.Ic
 import com.journal.app.ui.components.IconBtn
@@ -96,44 +106,62 @@ fun JournalScreen(vm: AppViewModel) {
     }
 
     var levels by remember(trade?.id) { mutableStateOf(false) }
-    var pill by remember(trade?.id) { mutableStateOf<TapEvent?>(null) }
+    var info by remember(trade?.id, vm.timeframe) { mutableStateOf<Candle?>(null) }
+    var selPending by remember(vm.activePair) { mutableStateOf<PendingLine?>(null) }
     var replayOn by remember(trade?.id) { mutableStateOf(false) }
     var playing by remember(trade?.id) { mutableStateOf(false) }
     var count by remember(trade?.id) { mutableIntStateOf(0) }
     var speed by remember(trade?.id) { mutableIntStateOf(1) }
+    var busy by remember(trade?.id) { mutableStateOf(false) }
     LaunchedEffect(playing, speed, candles.size) {
         while (playing && count < candles.size) { delay(600L / speed); count++ }
         if (count >= candles.size) playing = false
     }
 
-    val chartTrade = trade?.let { ChartTrade(it.direction, it.entryPrice, it.exitPrice, it.sl, it.tp, it.pnl, Fmt.epoch(it.openedAt), it.closedAt?.let(Fmt::epoch)) }
+    // All pending limit orders of this pair → grey lines on the chart
+    val pendingLines = pairTrades.filter { it.isPending }.map { PendingLine(it.id, it.direction, it.entryPrice, it.sl, it.tp) }
+    val chartTrade = trade?.takeIf { !it.isPending }?.let { ChartTrade(it.direction, it.entryPrice, it.exitPrice, it.sl, it.tp, it.pnl, Fmt.epoch(it.openedAt), it.closedAt?.let(Fmt::epoch)) }
     val fs = vm.chartFullscreen
 
     val chartCard: @Composable (Modifier) -> Unit = { mod ->
         Box(mod.then(if (fs) Modifier else Modifier.padding(horizontal = 12.dp).surface()).background(C.Surface)) {
             if (candles.isNotEmpty()) NativeChart(candles, chartTrade, decimals, levels, if (replayOn) count else null, "${vm.activePair}-${trade?.id}-${vm.timeframe}-$fs", tz = vm.tz, onTap = { e ->
-                if (e.near) levels = true
-                pill = e
-            }, modifier = Modifier.fillMaxSize())
+                when {
+                    e.pending != null -> { selPending = if (selPending?.id == e.pending.id) null else e.pending; info = null }
+                    info != null || selPending != null -> { info = null; selPending = null } // second tap hides the panel
+                    else -> { info = e.bar; if (e.near) levels = true }
+                }
+            }, modifier = Modifier.fillMaxSize(), pending = pendingLines, selectedPending = selPending?.id ?: trade?.takeIf { it.isPending }?.id)
             if (loading && candles.isEmpty()) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 Spinner(18.dp); Text(tr("Боркунии чарт…"), style = T.sans(11, color = C.TextMuted), modifier = Modifier.padding(top = 8.dp))
             }
-            if (loading && candles.isNotEmpty()) Spinner(12.dp, C.TextMuted, 1.2.dp, Modifier.align(Alignment.TopStart).padding(10.dp))
+            if (loading && candles.isNotEmpty()) Spinner(12.dp, C.TextMuted, 1.2.dp, Modifier.align(Alignment.BottomStart).padding(start = 28.dp, bottom = 24.dp))
             if (!loading && candles.isEmpty()) Text(error ?: tr("Барои ин давра шамъ нест"), style = T.sans(12, color = C.TextMuted), modifier = Modifier.align(Alignment.Center).padding(24.dp))
-            IconBtn(if (fs) Ic.Minimize2 else Ic.Maximize2, if (fs) tr("Хурд кардан") else tr("Калон кардан"), size = 16.dp, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)) { vm.chartFullscreen = !fs }
-            pill?.let { p -> TapPill(p, trade, decimals, tz, levels || p.near) { pill = null; levels = false } }
-            if (vm.similarityOpen && trade != null) SimilarityPopup(vm, trade, Modifier.align(Alignment.TopEnd).padding(top = 36.dp, end = 8.dp))
+            // Fullscreen toggle — top-left inside the plot, never over the price axis
+            Box(Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 6.dp).size(28.dp).clip(RoundedCornerShape(R2.Ctl)).background(C.Canvas.copy(alpha = 0.7f)).tap { vm.chartFullscreen = !fs }, contentAlignment = Alignment.Center) {
+                Icon(if (fs) Ic.Minimize2 else Ic.Maximize2, if (fs) tr("Хурд кардан") else tr("Калон кардан"), tint = C.TextSecondary, modifier = Modifier.size(14.dp))
+            }
+            if (vm.similarityOpen && trade != null) SimilarityPopup(vm, trade, Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 64.dp))
         }
+    }
+    val below: @Composable () -> Unit = {
+        // Candle info expands under the chart (never covers it); hidden by the next tap
+        AnimatedVisibility(info != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            info?.let { CandleInfo(it, candles, decimals, tz, vm.timeframe) }
+        }
+        val pend = selPending ?: trade?.takeIf { it.isPending }?.let { PendingLine(it.id, it.direction, it.entryPrice, it.sl, it.tp) }
+        AnimatedVisibility(pend != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            pend?.let { p -> ActionBar(tr("Закрыть лимитную сделку"), "LIMIT ${p.direction} ${Fmt.price(p.price, decimals)}", C.TextSecondary, busy) { busy = true; vm.cancelPending(p.id) { busy = false; selPending = null } } }
+        }
+        if (trade != null && trade.isOpen && pend == null) ActionBar(tr("Закрыть сделку"), tr("по рыночной цене"), C.Danger, busy) { busy = true; vm.closeTrade(trade.id) { busy = false } }
     }
 
     if (trade == null) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            Row(Modifier.fillMaxWidth().background(C.Surface).hairlineBottom().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(inst?.displayName ?: vm.activePair, style = T.mono(11, color = C.TextSecondary), modifier = Modifier.weight(1f))
-                InAppSelect(vm.timeframe, TFS.map { it to it }, { vm.timeframe = it }, textColor = C.Emerald)
-            }
+            ControlStrip(vm, null, pairTrades, false, false, 1, 0, candles, null, null, 1.0, {}, {})
             Spacer(Modifier.height(12.dp))
-            chartCard(Modifier.height(if (fs) 600.dp else 230.dp).fillMaxWidth())
+            chartCard(Modifier.height(if (fs) 600.dp else 260.dp).fillMaxWidth())
+            below()
             Column(Modifier.padding(12.dp).fillMaxWidth().surface().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.size(48.dp).surface(R2.Card, C.Canvas), contentAlignment = Alignment.Center) { Icon(Ic.CandlestickChart, null, tint = C.TextSecondary, modifier = Modifier.size(24.dp)) }
                 Text(tr("Барои ин асбоб ҳанӯз сабт нест"), style = T.sans(13, FontWeight.SemiBold), modifier = Modifier.padding(top = 8.dp))
@@ -144,53 +172,136 @@ fun JournalScreen(vm: AppViewModel) {
         return
     }
 
-    if (fs) { Column(Modifier.fillMaxSize().background(C.Canvas)) { ControlStrip(vm, trade, pairTrades, replayOn, playing, speed, count, candles, chartTrade, inst?.let { AssetClass.of(it.assetClass) }, inst?.contractSize ?: 1.0, { replayOn = it.first; playing = it.second; count = it.third }, { speed = it }); chartCard(Modifier.weight(1f).fillMaxWidth()) }; return }
+    val strip: @Composable () -> Unit = { ControlStrip(vm, trade, pairTrades, replayOn, playing, speed, count, candles, chartTrade, inst?.let { AssetClass.of(it.assetClass) }, inst?.contractSize ?: 1.0, { replayOn = it.first; playing = it.second; count = it.third }, { speed = it }) }
+    if (fs) { Column(Modifier.fillMaxSize().background(C.Canvas)) { strip(); chartCard(Modifier.weight(1f).fillMaxWidth()); below() }; return }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ControlStrip(vm, trade, pairTrades, replayOn, playing, speed, count, candles, chartTrade, inst?.let { AssetClass.of(it.assetClass) }, inst?.contractSize ?: 1.0, { replayOn = it.first; playing = it.second; count = it.third }, { speed = it })
-        // Савдои кушода: PnL ва R:R-и зинда аз нархи охирини шамъ
-        val livePx = if (trade.status == "OPEN" && trade.exitPrice == null) candles.lastOrNull()?.close else null
-        val liveM = livePx?.let { px -> com.journal.app.domain.MathInput(trade.pair, com.journal.app.domain.AssetClass.of(inst?.assetClass), inst?.contractSize ?: 1.0, trade.direction == "BUY", trade.entryPrice, px, trade.sl, trade.lot, trade.leverage, trade.commission, trade.swap) }
-        MetricGrid(trade, decimals, livePx, liveM?.let(com.journal.app.domain.TradeMath::netPnl), liveM?.let { com.journal.app.domain.TradeMath.rr(it.buy, it.entry, it.exit, it.sl) }) { if (levels) { levels = false; pill = null } else { levels = true; pill = TapEvent(null, true) } }
-        chartCard(Modifier.height(230.dp).fillMaxWidth())
-        Spacer(Modifier.height(12.dp))
-        NoteCard(vm, trade, editable = vm.isEditable(trade) && archivedT == null)
+        strip()
+        // Open trade: live PnL and R:R from the last candle
+        val livePx = if (trade.isOpen && trade.exitPrice == null) candles.lastOrNull()?.close else null
+        val liveM = livePx?.let { px -> MathInput(trade.pair, AssetClass.of(inst?.assetClass), inst?.contractSize ?: 1.0, trade.direction == "BUY", trade.entryPrice, px, trade.sl, trade.lot, trade.leverage, trade.commission, trade.swap) }
+        MetricGrid(trade, decimals, livePx, liveM?.let(TradeMath::netPnl), liveM?.let { TradeMath.rr(it.buy, it.entry, it.exit, it.sl) }) { levels = !levels }
+        chartCard(Modifier.height(260.dp).fillMaxWidth())
+        below()
+        MyNotesBlock(vm, trade)
         Spacer(Modifier.height(16.dp))
     }
 }
 
+/** OHLC of the tapped candle — a clean data strip under the chart */
+@Composable
+private fun CandleInfo(c: Candle, all: List<Candle>, dec: Int, tz: String, tf: String) {
+    val prev = all.getOrNull(all.indexOfFirst { it.time == c.time } - 1)
+    val chg = prev?.let { (c.close - it.close) / it.close * 100 } ?: ((c.close - c.open) / c.open * 100)
+    val up = c.close >= c.open
+    Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp).fillMaxWidth().surface(R2.Card).padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(if (up) C.Emerald else C.Danger))
+            Text("  ${Fmt.dateShort(java.time.Instant.ofEpochSecond(c.time).toString(), tz)} · ${Fmt.timeEpoch(c.time, tz)}", style = T.mono(11, FontWeight.Medium))
+            Text("  $tf", style = T.mono(10, color = C.TextMuted))
+            Spacer(Modifier.weight(1f))
+            Text(Fmt.pct(chg, 2).let { if (chg >= 0) "+$it" else it }, style = T.mono(11, FontWeight.SemiBold, if (chg >= 0) C.Emerald else C.Danger))
+        }
+        Box(Modifier.padding(vertical = 8.dp).fillMaxWidth().height(1.dp).background(C.Hairline))
+        Row(Modifier.fillMaxWidth()) {
+            listOf("Open" to c.open, "High" to c.high, "Low" to c.low, "Close" to c.close).forEach { (k, v) ->
+                Column(Modifier.weight(1f)) {
+                    Text(k, style = T.sans(9, color = C.TextMuted))
+                    Text(Fmt.price(v, dec), style = T.mono(11, FontWeight.Medium, if (k == "High") C.Emerald else if (k == "Low") C.Danger else C.TextPrimary))
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            Text(tr("Диапазон") + " ${Fmt.price(c.high - c.low, dec)}", style = T.mono(10, color = C.TextSecondary), modifier = Modifier.weight(1f))
+            Text(tr("Тело") + " ${Fmt.price(kotlin.math.abs(c.close - c.open), dec)}", style = T.mono(10, color = C.TextSecondary), modifier = Modifier.weight(1f))
+            if (c.volume > 0) Text("Vol ${String.format(java.util.Locale.US, "%,.0f", c.volume)}", style = T.mono(10, color = C.TextSecondary))
+        }
+    }
+}
+
+/** Full-width action under the chart (close trade / close limit order) */
+@Composable
+private fun ActionBar(text: String, sub: String, color: androidx.compose.ui.graphics.Color, busy: Boolean, onClick: () -> Unit) {
+    Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(R2.Card)).background(color.copy(alpha = 0.08f))
+        .border(1.dp, color.copy(alpha = 0.45f), RoundedCornerShape(R2.Card)).clickable(enabled = !busy, onClick = onClick).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        if (busy) { Spinner(14.dp, color, 1.5.dp); Spacer(Modifier.width(10.dp)) }
+        Text(text, style = T.sans(13, FontWeight.SemiBold, if (color == C.TextSecondary) C.TextPrimary else color))
+        Text("  ·  $sub", style = T.mono(10, color = C.TextMuted), maxLines = 1)
+    }
+}
+
+/** «My notes» — opens the full-screen note of this trade */
+@Composable
+private fun MyNotesBlock(vm: AppViewModel, t: TradeDto) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val emo = t.mood?.let { com.journal.app.ui.components.Emo.of(ctx, it) }
+    val shooting = vm.autoShots[t.id]
+    Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp).fillMaxWidth().surface(R2.Card).clickable { vm.noteEditor = com.journal.app.ui.NoteTarget.Trade(t.id) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(R2.Ctl)).gridPaperSmall(), contentAlignment = Alignment.Center) {
+            Icon(Ic.Notebook, null, tint = C.Emerald, modifier = Modifier.size(20.dp))
+        }
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(tr("Мои заметки"), style = T.sans(13, FontWeight.SemiBold))
+            val parts = buildList {
+                if (t.note.isNotBlank()) add(t.note.lineSequence().first().take(60))
+                if (t.screenshotPaths.isNotEmpty()) add(tr("скриншоты: {n}", "n" to t.screenshotPaths.size))
+            }
+            Text(if (shooting != null) tr("Создаю скриншоты {n}/4", "n" to shooting) else parts.joinToString(" · ").ifBlank { tr("Пусто — нажмите, чтобы записать") }, style = T.sans(11, color = C.TextSecondary), maxLines = 1)
+            if (emo != null || t.tags.isNotEmpty()) Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                if (emo != null) MoodPill(emo, t.mood!!, small = true)
+                t.tags.take(2).forEach { TagPill(it, small = true) }
+            }
+        }
+        if (shooting != null) Spinner(14.dp) else Icon(Ic.ChevronRight, null, tint = C.TextMuted, modifier = Modifier.size(16.dp))
+    }
+}
+
+private fun Modifier.gridPaperSmall() = this.gridPaper(8.dp, C.Hairline).border(1.dp, C.Hairline, RoundedCornerShape(R2.Ctl))
+
 @Composable
 private fun ControlStrip(
-    vm: AppViewModel, t: TradeDto, list: List<TradeDto>, replayOn: Boolean, playing: Boolean, speed: Int, count: Int, candles: List<Candle>, ct: ChartTrade?,
+    vm: AppViewModel, t: TradeDto?, list: List<TradeDto>, replayOn: Boolean, playing: Boolean, speed: Int, count: Int, candles: List<Candle>, ct: ChartTrade?,
     ac: AssetClass?, cs: Double, setReplay: (Triple<Boolean, Boolean, Int>) -> Unit, setSpeed: (Int) -> Unit,
 ) {
     val tz = vm.tz
-    fun nav(d: Int) { if (list.size > 1) { val i = list.indexOfFirst { it.id == t.id }.coerceAtLeast(0); vm.select(list[(i + d + list.size) % list.size].id) } }
-    Row(Modifier.fillMaxWidth().background(C.Surface).hairlineBottom().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconBtn(Ic.ChevronLeft, tr("Пешина"), size = 16.dp) { nav(1) }
-        Column(Modifier.widthIn(min = 92.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row { Text(t.direction, style = T.mono(11, FontWeight.SemiBold, if (t.buy) C.Emerald else C.Danger)); Text(" ${Fmt.time(t.openedAt, tz)}", style = T.mono(11)) }
-            Text(Fmt.dateShort(t.openedAt, tz), style = T.mono(10, color = C.TextSecondary))
-        }
-        IconBtn(Ic.ChevronRight, tr("Баъдина"), size = 16.dp) { nav(-1) }
-        Spacer(Modifier.weight(1f))
-        InAppSelect(vm.timeframe, TFS.map { it to it }, { vm.timeframe = it }, textColor = C.Emerald)
-        IconBtn(Ic.ScanSearch, tr("Монандӣ"), tint = if (vm.similarityOpen) C.Emerald else C.TextSecondary, size = 16.dp, modifier = Modifier.padding(start = 6.dp)) { vm.similarityOpen = !vm.similarityOpen }
-        if (replayOn && ct != null) {
-            val vis = candles.take(count)
-            val last = vis.lastOrNull()
-            val pnl = when {
-                last == null || last.time < ct.openedAt -> 0.0
-                ct.closedAt != null && last.time >= ct.closedAt -> t.pnl
-                else -> TradeMath.grossPnl(MathInput(t.pair, ac ?: AssetClass.STOCK, cs, t.buy, t.entryPrice, last.close, t.sl, t.lot, t.leverage))
+    fun nav(d: Int) { if (t != null && list.size > 1) { val i = list.indexOfFirst { it.id == t.id }.coerceAtLeast(0); vm.select(list[(i + d + list.size) % list.size].id) } }
+    Row(Modifier.fillMaxWidth().height(50.dp).background(C.Surface).hairlineBottom().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Pair + <date, BUY/SELL> fade out while replay controls are shown, and come back on pause/stop
+        AnimatedVisibility(!replayOn || !playing, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                InstrumentSelector(vm)
+                if (t != null) {
+                    IconBtn(Ic.ChevronLeft, tr("Пешина"), size = 15.dp) { nav(1) }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Row { Text(if (t.isPending) "LIMIT" else t.direction, style = T.mono(11, FontWeight.SemiBold, if (t.isPending) C.TextSecondary else if (t.buy) C.Emerald else C.Danger)); Text(" ${Fmt.time(t.openedAt, tz)}", style = T.mono(11)) }
+                        Text(Fmt.dateShort(t.openedAt, tz), style = T.mono(9, color = C.TextSecondary))
+                    }
+                    IconBtn(Ic.ChevronRight, tr("Баъдина"), size = 15.dp) { nav(-1) }
+                }
             }
-            Text(Fmt.money(pnl, true), style = T.mono(11, FontWeight.SemiBold, if (pnl > 0) C.Emerald else if (pnl < 0) C.Danger else C.TextSecondary), modifier = Modifier.padding(start = 6.dp))
-            IconBtn(Ic.StepForward, tr("Қадам"), size = 14.dp) { setReplay(Triple(true, false, (count + 1).coerceAtMost(candles.size))) }
-            Text("${speed}x", style = T.mono(11, color = C.TextSecondary), modifier = Modifier.padding(horizontal = 2.dp).tap { setSpeed(if (speed == 1) 2 else 1) })
-            IconBtn(Ic.RotateCcw, tr("Аз нав"), size = 14.dp) { setReplay(Triple(false, false, 0)) }
         }
-        IconBtn(if (playing) Ic.Pause else Ic.Play, tr("Такрор"), tint = C.Emerald, size = 16.dp) {
-            if (ct == null || candles.isEmpty()) return@IconBtn
+        Spacer(Modifier.weight(1f))
+        AnimatedVisibility(replayOn && playing && ct != null && t != null, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (ct != null && t != null) {
+                    val last = candles.take(count).lastOrNull()
+                    val pnl = when {
+                        last == null || last.time < ct.openedAt -> 0.0
+                        ct.closedAt != null && last.time >= ct.closedAt -> t.pnl
+                        else -> TradeMath.grossPnl(MathInput(t.pair, ac ?: AssetClass.STOCK, cs, t.buy, t.entryPrice, last.close, t.sl, t.lot, t.leverage))
+                    }
+                    Text(Fmt.money(pnl, true), style = T.mono(11, FontWeight.SemiBold, if (pnl > 0) C.Emerald else if (pnl < 0) C.Danger else C.TextSecondary), modifier = Modifier.padding(end = 4.dp))
+                    IconBtn(Ic.StepForward, tr("Қадам"), size = 14.dp) { setReplay(Triple(true, false, (count + 1).coerceAtMost(candles.size))) }
+                    Text("${speed}x", style = T.mono(11, color = C.TextSecondary), modifier = Modifier.padding(horizontal = 4.dp).tap { setSpeed(if (speed == 1) 2 else 1) })
+                    IconBtn(Ic.RotateCcw, tr("Аз нав"), size = 14.dp) { setReplay(Triple(false, false, 0)) }
+                }
+            }
+        }
+        InAppSelect(vm.timeframe, TFS.map { it to it }, { vm.timeframe = it }, textColor = C.Emerald, bare = true, alignEnd = true)
+        if (t != null && !t.isPending) IconBtn(Ic.ScanSearch, tr("Монандӣ"), tint = if (vm.similarityOpen) C.Emerald else C.TextSecondary, size = 16.dp) { vm.similarityOpen = !vm.similarityOpen }
+        if (t != null && ct != null) IconBtn(if (playing) Ic.Pause else Ic.Play, tr("Такрор"), tint = C.Emerald, size = 16.dp) {
+            if (candles.isEmpty()) return@IconBtn
             if (replayOn) setReplay(Triple(true, !playing, count))
             else { val ei = candles.indexOfLast { it.time <= ct.openedAt }; setReplay(Triple(true, true, (ei - 10).coerceAtLeast(5))); vm.telemetry.log("chart_replay", t.pair, t.id) }
         }
@@ -205,7 +316,7 @@ private fun MetricGrid(t: TradeDto, dec: Int, livePx: Double?, livePnl: Double?,
     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Metric(tr("Даромад"), t.entryPrice, p, C.TextPrimary, onLevels)
-            Metric(if (livePx != null) tr("Ҷорӣ") else tr("Баромад"), t.exitPrice ?: livePx, p, if (livePx != null) C.Amber else C.TextPrimary, onLevels)
+            Metric(if (t.isPending) "LIMIT" else if (livePx != null) tr("Ҷорӣ") else tr("Баромад"), if (t.isPending) null else t.exitPrice ?: livePx, p, if (livePx != null) C.Amber else C.TextPrimary, onLevels)
             Metric("Stop-Loss", t.sl, p, C.Danger, onLevels)
             Metric("Take-Profit", t.tp, p, C.Emerald, onLevels)
         }
@@ -224,23 +335,6 @@ private fun androidx.compose.foundation.layout.RowScope.Metric(label: String, v:
         Text(label, style = T.sans(10, color = C.TextSecondary), maxLines = 1)
         if (v == null) Text("—", style = T.mono(12, color = color))
         else CountUpText(v, f, T.mono(if (big) 13 else 11, if (big) FontWeight.SemiBold else FontWeight.Medium, color), key = label + v)
-    }
-}
-
-@Composable
-private fun TapPill(p: TapEvent, t: TradeDto?, dec: Int, tz: String, showLevels: Boolean, onClose: () -> Unit) {
-    Column(Modifier.padding(10.dp).widthIn(max = 300.dp).surface(R2.Ctl, C.Canvas.copy(alpha = 0.95f)).padding(horizontal = 12.dp, vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            val title = p.bar?.let { "${if (showLevels && t != null) t.direction else tr("Шамъ")} ${Fmt.timeEpoch(it.time, tz)}" } ?: tr("Сатҳҳои савдо")
-            Text(title, style = T.sans(10, FontWeight.Medium, C.Emerald), modifier = Modifier.weight(1f, fill = false))
-            Spacer(Modifier.width(16.dp))
-            IconBtn(Ic.X, tr("Пӯшидан"), size = 14.dp, onClick = onClose)
-        }
-        val parts = buildList {
-            p.bar?.let { add("O" to Fmt.price(it.open, dec)); add("H" to Fmt.price(it.high, dec)); add("L" to Fmt.price(it.low, dec)); add("C" to Fmt.price(it.close, dec)) }
-            if (showLevels && t != null) { add("EN" to Fmt.price(t.entryPrice, dec)); add("EX" to Fmt.price(t.exitPrice, dec)); add("SL" to Fmt.price(t.sl, dec)); add("TP" to Fmt.price(t.tp, dec)) }
-        }
-        parts.chunked(4).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { row.forEach { (k, v) -> Text("$k $v", style = T.mono(10, color = C.TextSecondary)) } } }
     }
 }
 

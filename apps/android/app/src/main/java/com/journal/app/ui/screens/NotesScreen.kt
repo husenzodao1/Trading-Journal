@@ -1,0 +1,535 @@
+package com.journal.app.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import com.journal.app.data.remote.NoteDto
+import com.journal.app.data.remote.TradeDto
+import com.journal.app.domain.Fmt
+import com.journal.app.i18n.sortLabels
+import com.journal.app.i18n.tr
+import com.journal.app.ui.AppViewModel
+import com.journal.app.ui.NoteTarget
+import com.journal.app.ui.components.Emo
+import com.journal.app.ui.components.Emotion
+import com.journal.app.ui.components.Ic
+import com.journal.app.ui.components.IconBtn
+import com.journal.app.ui.components.Spinner
+import com.journal.app.ui.components.surface
+import com.journal.app.ui.components.tap
+import com.journal.app.ui.theme.C
+import com.journal.app.ui.theme.R2
+import com.journal.app.ui.theme.T
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import java.time.LocalDate
+
+/** Grid-paper background (like a squared notebook): fine low-contrast cells */
+fun Modifier.gridPaper(cell: Dp = 22.dp, color: Color = Color(0xFF181C23)) = this.background(C.Canvas).drawBehind {
+    val s = cell.toPx()
+    var x = 0f; while (x < size.width) { drawLine(color, Offset(x, 0f), Offset(x, size.height), 1f); x += s }
+    var y = 0f; while (y < size.height) { drawLine(color, Offset(0f, y), Offset(size.width, y), 1f); y += s }
+}
+
+private sealed interface NoteItem { val day: String; val sort: String }
+private data class TradeItem(val t: TradeDto, override val day: String) : NoteItem { override val sort get() = t.openedAt }
+private data class FreeItem(val n: NoteDto) : NoteItem { override val day get() = n.day; override val sort get() = n.createdAt ?: n.day }
+
+/** Tab «Notes»: days with entries (trade notes + free notes), + in the bottom-right corner */
+@Composable
+fun NotesScreen(vm: AppViewModel) {
+    val trades by vm.trades.collectAsState()
+    val notes by vm.notes.collectAsState()
+    val tz = vm.tz
+    val items: List<NoteItem> = remember(trades, notes) {
+        trades.filter { it.note.isNotBlank() || it.mood != null || it.tags.isNotEmpty() || it.screenshotPaths.isNotEmpty() }
+            .map { TradeItem(it, Fmt.dayIso(it.openedAt, tz)) } + notes.map { FreeItem(it) }
+    }
+    val groups = items.sortedByDescending { it.sort }.groupBy { it.day }.toSortedMap(compareByDescending { it })
+    val today = Fmt.todayIso(tz)
+    Box(Modifier.fillMaxSize().gridPaper()) {
+        if (groups.isEmpty()) Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(56.dp).surface(R2.Card, C.Surface), contentAlignment = Alignment.Center) { Icon(Ic.Notebook, null, tint = C.TextSecondary, modifier = Modifier.size(26.dp)) }
+            Text(tr("Заметок пока нет"), style = T.sans(14, FontWeight.SemiBold), modifier = Modifier.padding(top = 14.dp))
+            Text(tr("Записывайте мысли, эмоции и скриншоты — всё по дням."), style = T.sans(12, color = C.TextSecondary), modifier = Modifier.padding(top = 4.dp))
+        } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            groups.forEach { (day, list) ->
+                item(key = "d$day") { DayHeader(day, day == today, list.size) }
+                items(list, key = { when (it) { is TradeItem -> "t" + it.t.id; is FreeItem -> "n" + it.n.id } }) { it ->
+                    when (it) {
+                        is TradeItem -> NoteCardRow(vm, title = "${it.t.pair}  ${it.t.direction}", sub = Fmt.time(it.t.openedAt, tz), body = it.t.note, mood = it.t.mood, tags = it.t.tags, shots = it.t.screenshotPaths, pnl = if (it.t.status == "CLOSED") it.t.pnl else null) { vm.noteEditor = NoteTarget.Trade(it.t.id) }
+                        is FreeItem -> NoteCardRow(vm, title = it.n.title.ifBlank { tr("Заметка") }, sub = it.n.createdAt?.let { c -> Fmt.time(c, tz) } ?: "", body = it.n.body, mood = it.n.mood, tags = it.n.tags, shots = it.n.screenshotPaths, pnl = null) { vm.noteEditor = NoteTarget.Free(it.n) }
+                    }
+                }
+            }
+        }
+        // + new note
+        Box(Modifier.align(Alignment.BottomEnd).padding(18.dp).size(54.dp).clip(CircleShape).background(C.Emerald).clickable { vm.noteEditor = NoteTarget.Free(null) }, contentAlignment = Alignment.Center) {
+            Icon(Ic.PlusBold, tr("Новая заметка"), tint = C.Canvas, modifier = Modifier.size(22.dp))
+        }
+    }
+}
+
+@Composable
+private fun DayHeader(day: String, today: Boolean, n: Int) {
+    val d = LocalDate.parse(day)
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp, start = 2.dp), verticalAlignment = Alignment.Bottom) {
+        Text("${d.dayOfMonth}", style = T.mono(22, FontWeight.SemiBold, if (today) C.Emerald else C.TextPrimary))
+        Column(Modifier.padding(start = 8.dp, bottom = 2.dp)) {
+            Text(Fmt.MONTHS[d.monthValue - 1].uppercase(), style = T.mono(9, color = C.TextSecondary))
+            Text("${d.year}", style = T.mono(9, color = C.TextMuted))
+        }
+        Spacer(Modifier.weight(1f))
+        if (today) Text(tr("Сегодня"), style = T.sans(10, FontWeight.Medium, C.Emerald), modifier = Modifier.padding(end = 8.dp, bottom = 3.dp))
+        Text("$n", style = T.mono(10, color = C.TextMuted), modifier = Modifier.padding(bottom = 3.dp))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NoteCardRow(vm: AppViewModel, title: String, sub: String, body: String, mood: String?, tags: List<String>, shots: List<String>, pnl: Double?, onClick: () -> Unit) {
+    val ctx = LocalContext.current
+    val emo = mood?.let { Emo.of(ctx, it) }
+    val urls by signedUrls(vm, shots.take(1))
+    Row(Modifier.fillMaxWidth().surface(R2.Card).clickable(onClick = onClick).padding(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = T.mono(12, FontWeight.SemiBold), maxLines = 1)
+                Text("  $sub", style = T.mono(10, color = C.TextMuted))
+                Spacer(Modifier.weight(1f))
+                pnl?.let { Text(Fmt.money(it, true), style = T.mono(11, FontWeight.SemiBold, if (it >= 0) C.Emerald else C.Danger)) }
+            }
+            if (body.isNotBlank()) Text(body, style = T.sans(12, color = C.TextSecondary).copy(lineHeight = 17.sp), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+            if (emo != null || tags.isNotEmpty()) FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (emo != null && mood != null) MoodPill(emo, mood, small = true)
+                tags.take(3).forEach { TagPill(it, small = true) }
+            }
+        }
+        shots.firstOrNull()?.let { s ->
+            AsyncImage(urls[s] ?: localOrNull(s), null, contentScale = ContentScale.Crop, modifier = Modifier.padding(start = 10.dp).size(64.dp, 48.dp).clip(RoundedCornerShape(R2.Ctl)).background(C.Elevated))
+        }
+    }
+}
+
+private fun localOrNull(p: String) = if (p.startsWith("/") || p.startsWith("file:")) p else null
+
+@Composable
+private fun signedUrls(vm: AppViewModel, paths: List<String>): androidx.compose.runtime.State<Map<String, String>> {
+    val st = remember(paths) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    LaunchedEffect(paths) {
+        val remote = paths.filter { localOrNull(it) == null }
+        if (remote.isNotEmpty()) st.value = runCatching { vm.api.signedUrls(remote) }.getOrDefault(emptyMap())
+    }
+    return st
+}
+
+@Composable
+fun MoodPill(e: Emotion, label: String, small: Boolean = false, selected: Boolean = true, onClick: (() -> Unit)? = null) {
+    val col = if (selected) e.color else C.TextSecondary
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).background(if (selected) col.copy(alpha = 0.10f) else C.Surface)
+            .border(1.dp, if (selected) col.copy(alpha = 0.55f) else C.Hairline, RoundedCornerShape(50))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(start = if (small) 6.dp else 8.dp, end = if (small) 9.dp else 12.dp, top = if (small) 3.dp else 6.dp, bottom = if (small) 3.dp else 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(e.icon, null, tint = col, modifier = Modifier.size(if (small) 13.dp else 17.dp))
+        Text(tr(label), style = T.sans(if (small) 10 else 12, if (selected) FontWeight.Medium else FontWeight.Normal, if (selected) C.TextPrimary else C.TextSecondary), modifier = Modifier.padding(start = 5.dp), maxLines = 1)
+    }
+}
+
+@Composable
+fun TagPill(tag: String, small: Boolean = false, selected: Boolean = true, onClick: (() -> Unit)? = null) {
+    val t = if (tag.startsWith("#")) tag else "#$tag"
+    Text(
+        t, style = T.mono(if (small) 10 else 11, color = if (selected) C.Emerald else C.TextSecondary), maxLines = 1,
+        modifier = Modifier.clip(RoundedCornerShape(R2.Pill)).background(if (selected) C.Emerald.copy(alpha = 0.08f) else C.Surface)
+            .border(1.dp, if (selected) C.Emerald.copy(alpha = 0.35f) else C.Hairline, RoundedCornerShape(R2.Pill))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = if (small) 6.dp else 9.dp, vertical = if (small) 2.dp else 5.dp),
+    )
+}
+
+// ============================================================================ Editor
+
+/**
+ * Full-screen note editor (squared paper):
+ *  1) screenshots — 16:9 in a swipeable full-width strip, 9:16 as a row of tall tiles underneath;
+ *  2) trade summary (for trade notes);  3) emotion with its own icon;  4) #tags;  5) discipline;
+ *  6) the text itself. Explicit «Save» with progress; leaving with unsaved changes saves automatically.
+ */
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@Composable
+fun NoteEditor(vm: AppViewModel, target: NoteTarget) {
+    val trades by vm.trades.collectAsState()
+    val tax by vm.taxonomies.collectAsState()
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val trade = (target as? NoteTarget.Trade)?.let { tg -> trades.firstOrNull { it.id == tg.id } }
+    val free = (target as? NoteTarget.Free)?.note
+    if (target is NoteTarget.Trade && trade == null) { LaunchedEffect(Unit) { vm.noteEditor = null }; return }
+    val editable = trade?.let { vm.isEditable(it) || it.isOpen || it.isPending } ?: true
+    val key = trade?.id ?: free?.id ?: "new"
+
+    var title by remember(key) { mutableStateOf(free?.title ?: "") }
+    var body by remember(key) { mutableStateOf(trade?.note ?: free?.body ?: "") }
+    var mood by remember(key) { mutableStateOf(trade?.mood ?: free?.mood) }
+    var tags by remember(key) { mutableStateOf(trade?.tags ?: free?.tags ?: emptyList()) }
+    var rules by remember(key) { mutableStateOf(trade?.disciplineRules?.filter { it.checked }?.map { it.label }?.toSet() ?: emptySet()) }
+    var shots by remember(key) { mutableStateOf(trade?.screenshotPaths ?: free?.screenshotPaths ?: emptyList()) }
+    LaunchedEffect(trade?.screenshotPaths) { trade?.screenshotPaths?.let { p -> shots = (shots + p).distinct() } } // auto screenshots arriving
+    var saving by remember { mutableStateOf(false) }
+    var savedNote by remember(key) { mutableStateOf(free) }
+    var uploading by remember { mutableStateOf(0) }
+    var addMood by remember { mutableStateOf(false) }
+    var addTag by remember { mutableStateOf(false) }
+
+    val allRules = (tax.filter { it.type == "rule" }.map { it.label } + (trade?.disciplineRules?.map { it.label } ?: emptyList())).distinct()
+    val dirty = body != (trade?.note ?: savedNote?.body ?: "") || mood != (trade?.mood ?: savedNote?.mood) || tags != (trade?.tags ?: savedNote?.tags ?: emptyList<String>()) ||
+        title != (savedNote?.title ?: "") || shots != (trade?.screenshotPaths ?: savedNote?.screenshotPaths ?: emptyList<String>()) ||
+        (trade != null && rules != trade.disciplineRules.filter { it.checked }.map { it.label }.toSet())
+
+    suspend fun save(): Boolean {
+        if (!editable) return true
+        saving = true
+        val ok = if (trade != null) vm.patchNow(trade.id, buildJsonObject {
+            put("note", JsonPrimitive(body.trim())); put("mood", mood?.let { JsonPrimitive(it) } ?: JsonNull)
+            put("tags", JsonArray(tags.map { JsonPrimitive(it) })); put("screenshot_paths", JsonArray(shots.take(10).map { JsonPrimitive(it) }))
+            put("discipline_rules", JsonArray(allRules.map { r -> buildJsonObject { put("label", JsonPrimitive(r)); put("checked", JsonPrimitive(r in rules)) } }))
+        }) else {
+            val day = savedNote?.day ?: Fmt.todayIso(vm.tz)
+            vm.saveNote(savedNote, buildJsonObject {
+                put("day", JsonPrimitive(day)); put("title", JsonPrimitive(title.trim())); put("body", JsonPrimitive(body.trim()))
+                put("mood", mood?.let { JsonPrimitive(it) } ?: JsonNull); put("tags", JsonArray(tags.map { JsonPrimitive(it) })); put("screenshot_paths", JsonArray(shots.take(20).map { JsonPrimitive(it) }))
+            })?.also { savedNote = it } != null
+        }
+        saving = false
+        return ok
+    }
+    fun close() = scope.launch { if (dirty && (body.isNotBlank() || trade != null || shots.isNotEmpty() || title.isNotBlank())) save(); vm.noteEditor = null }
+    BackHandler { close() }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(6)) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        uploading += uris.size
+        uris.forEach { uri ->
+            scope.launch {
+                runCatching { vm.api.uploadMedia(trade?.id, compressImage(ctx, uri, crop = true), "image/webp") }
+                    .onSuccess { p -> shots = (shots + p).distinct() }.onFailure { vm.showToast(it.message ?: tr("Хатогӣ")) }
+                uploading -= 1
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().gridPaper().windowInsetsPadding(WindowInsets.statusBars).imePadding()) {
+        // Top bar
+        Row(Modifier.fillMaxWidth().height(52.dp).background(C.Canvas.copy(alpha = 0.92f)).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconBtn(Ic.ArrowLeft, tr("Назад"), size = 20.dp) { close() }
+            Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                Text(trade?.let { "${it.pair}  ${it.direction}" } ?: tr("Заметка"), style = T.sans(14, FontWeight.SemiBold))
+                val day = trade?.let { Fmt.dateShort(it.openedAt, vm.tz) + " · " + Fmt.time(it.openedAt, vm.tz) } ?: (savedNote?.day ?: Fmt.todayIso(vm.tz)).let { d -> val ld = LocalDate.parse(d); "${ld.dayOfMonth} ${Fmt.MONTHS_SHORT[ld.monthValue - 1]} ${ld.year}" }
+                Text(day, style = T.mono(10, color = C.TextMuted))
+            }
+            if (free != null || savedNote != null) IconBtn(Ic.Trash, tr("Удалить"), tint = C.TextMuted, size = 16.dp) {
+                val id = savedNote?.id ?: return@IconBtn
+                scope.launch { if (vm.deleteNote(id)) vm.noteEditor = null }
+            }
+            if (editable) Box(Modifier.padding(start = 4.dp).clip(RoundedCornerShape(50)).background(if (dirty) C.Emerald else C.Surface).border(1.dp, if (dirty) C.Emerald else C.Hairline, RoundedCornerShape(50))
+                .clickable(enabled = !saving) { scope.launch { if (save()) vm.showToast(tr("Заметка сабт шуд")) } }.padding(horizontal = 14.dp, vertical = 7.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (saving) { Spinner(12.dp, if (dirty) C.Canvas else C.Emerald, 1.4.dp); Spacer(Modifier.width(6.dp)) }
+                    else if (!dirty) { Icon(Ic.Check, null, tint = C.Emerald, modifier = Modifier.size(13.dp)); Spacer(Modifier.width(5.dp)) }
+                    Text(if (dirty || saving) tr("Сохранить") else tr("Сохранено"), style = T.sans(12, FontWeight.SemiBold, if (dirty) C.Canvas else C.TextSecondary))
+                }
+            }
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 40.dp)) {
+            // ---- 1. Screenshots
+            ShotsBlock(vm, shots, trade?.let { vm.autoShots[it.id] }, uploading, editable, onAdd = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, onRemove = { p -> shots = shots - p })
+
+            // ---- 2. Trade summary
+            trade?.let { t -> TradeSummary(t, vm.instrument(t.pair)?.decimals ?: 2) }
+
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                if (trade == null) BasicTextField(title, { title = it.take(120) }, enabled = editable, singleLine = true, textStyle = T.sans(22, FontWeight.SemiBold), cursorBrush = SolidColor(C.Emerald), modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+                    decorationBox = { inner -> Box { if (title.isEmpty()) Text(tr("Заголовок"), style = T.sans(22, FontWeight.SemiBold, C.TextMuted)); inner() } })
+
+                // ---- 3. Emotion
+                Section(tr("Состояние")) {
+                    val moods = sortLabels((tax.filter { it.type == "mood" }.map { it.label } + listOfNotNull(mood)).distinct())
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        (if (editable) moods else listOfNotNull(mood)).forEach { m -> MoodPill(Emo.of(ctx, m), m, selected = m == mood, onClick = if (editable) ({ mood = if (mood == m) null else m }) else null) }
+                        if (editable) AddPill { addMood = true }
+                    }
+                }
+                // ---- 4. Tags
+                Section(tr("Теги")) {
+                    val all = sortLabels((tax.filter { it.type == "tag" }.map { it.label } + tags).distinct())
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        (if (editable) all else tags).forEach { g -> TagPill(g, selected = g in tags, onClick = if (editable) ({ tags = if (g in tags) tags - g else tags + g }) else null) }
+                        if (editable) AddPill { addTag = true }
+                    }
+                }
+                // ---- 5. Discipline
+                if (trade != null && allRules.isNotEmpty()) Section(tr("Дисциплина"), trailing = "${if (allRules.isEmpty()) 0 else rules.size * 100 / allRules.size}%") {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        sortLabels(allRules).forEach { r ->
+                            val on = r in rules
+                            Row(Modifier.clip(RoundedCornerShape(R2.Pill)).background(if (on) C.Emerald.copy(alpha = 0.08f) else C.Surface).border(1.dp, if (on) C.Emerald.copy(alpha = 0.4f) else C.Hairline, RoundedCornerShape(R2.Pill))
+                                .then(if (editable) Modifier.clickable { rules = if (on) rules - r else rules + r } else Modifier).padding(horizontal = 9.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(if (on) Ic.Check else Ic.Circle, null, tint = if (on) C.Emerald else C.TextMuted, modifier = Modifier.size(12.dp))
+                                Text(tr(r), style = T.sans(11, color = if (on) C.TextPrimary else C.TextSecondary), modifier = Modifier.padding(start = 5.dp))
+                            }
+                        }
+                    }
+                }
+                // ---- 6. Text on the squared paper
+                Section(tr("Мысли")) {
+                    BasicTextField(body, { body = it.take(20000) }, enabled = editable, textStyle = T.sans(15, color = C.TextPrimary).copy(lineHeight = 22.sp), cursorBrush = SolidColor(C.Emerald), modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp),
+                        decorationBox = { inner -> Box { if (body.isEmpty()) Text(tr("Причина входа, структура рынка, что чувствовал, вывод…"), style = T.sans(15, color = C.TextMuted).copy(lineHeight = 22.sp)); inner() } })
+                }
+            }
+        }
+    }
+    if (addMood) AddMoodSheet(onDismiss = { addMood = false }) { label, key2 ->
+        addMood = false
+        Emo.remember(ctx, label, key2)
+        scope.launch { val l = vm.addTaxonomy("mood", label); Emo.remember(ctx, l, key2); mood = l }
+    }
+    if (addTag) AddTextSheet(tr("Новый тег"), "#Breakout", onDismiss = { addTag = false }) { v ->
+        addTag = false
+        scope.launch { val l = vm.addTaxonomy("tag", v); tags = (tags + l).distinct() }
+    }
+}
+
+@Composable
+private fun Section(title: String, trailing: String? = null, content: @Composable () -> Unit) {
+    Column {
+        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title.uppercase(), style = T.mono(9, color = C.TextMuted))
+            Box(Modifier.padding(start = 8.dp).weight(1f).height(1.dp).background(C.Hairline))
+            trailing?.let { Text(it, style = T.mono(10, color = C.Emerald), modifier = Modifier.padding(start = 8.dp)) }
+        }
+        content()
+    }
+}
+
+@Composable
+private fun AddPill(onClick: () -> Unit) {
+    Box(Modifier.size(28.dp).clip(CircleShape).border(1.dp, C.Hairline, CircleShape).background(C.Surface).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(Ic.Plus, tr("Илова"), tint = C.TextSecondary, modifier = Modifier.size(14.dp))
+    }
+}
+
+@Composable
+private fun TradeSummary(t: TradeDto, dec: Int) {
+    Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth().surface(R2.Card).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(tr("Вход → Выход"), style = T.sans(10, color = C.TextMuted))
+            Text("${Fmt.price(t.entryPrice, dec)} → ${Fmt.price(t.exitPrice, dec)}", style = T.mono(12, FontWeight.Medium))
+        }
+        Column(Modifier.weight(1f)) {
+            Text("SL / TP", style = T.sans(10, color = C.TextMuted))
+            Text("${Fmt.price(t.sl, dec)} / ${Fmt.price(t.tp, dec)}", style = T.mono(12))
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(when { t.isPending -> "LIMIT"; t.isOpen -> "OPEN"; t.closeReason == "sl" -> "SL"; t.closeReason == "tp" -> "TP"; else -> "PnL" }, style = T.mono(10, color = if (t.isOpen || t.isPending) C.Amber else C.TextMuted))
+            Text(if (t.status == "CLOSED") Fmt.money(t.pnl, true) else "—", style = T.mono(13, FontWeight.SemiBold, if (t.pnl >= 0) C.Emerald else C.Danger))
+        }
+    }
+}
+
+/** 16:9 → swipeable full-width strip; 9:16 → row of tall tiles beneath it */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ShotsBlock(vm: AppViewModel, shots: List<String>, autoDone: Int?, uploading: Int, editable: Boolean, onAdd: () -> Unit, onRemove: (String) -> Unit) {
+    val urls by signedUrls(vm, shots)
+    val portrait = remember { mutableStateMapOf<String, Boolean>() }
+    val land = shots.filter { portrait[it] != true }
+    val port = shots.filter { portrait[it] == true }
+    Column(Modifier.fillMaxWidth().animateContentSize()) {
+        val pending = (autoDone?.let { 4 - it } ?: 0).coerceAtLeast(0) + uploading
+        if (land.isNotEmpty() || pending > 0) {
+            val st = rememberLazyListState()
+            LazyRow(Modifier.fillMaxWidth().padding(top = 12.dp), state = st, flingBehavior = rememberSnapFlingBehavior(st), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(land, key = { it }) { s ->
+                    Box(Modifier.fillParentMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(R2.Card)).background(C.Surface).border(1.dp, C.Hairline, RoundedCornerShape(R2.Card))) {
+                        AsyncImage(urls[s] ?: localOrNull(s), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clickable { (urls[s] ?: localOrNull(s))?.let { vm.lightbox = it } },
+                            onSuccess = { r -> val d = r.result.image; if (d.height > d.width) portrait[s] = true })
+                        if (editable) RemoveDot(Modifier.align(Alignment.TopEnd)) { onRemove(s) }
+                    }
+                }
+                items(pending) {
+                    Box(Modifier.fillParentMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(R2.Card)).background(C.Surface).border(1.dp, C.Hairline, RoundedCornerShape(R2.Card)), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Spinner(18.dp)
+                            Text(if (autoDone != null) tr("Создаю скриншоты {n}/4", "n" to autoDone) else tr("Загрузка…"), style = T.sans(11, color = C.TextSecondary), modifier = Modifier.padding(top = 8.dp))
+                        }
+                    }
+                }
+            }
+            if (land.size + pending > 1) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center) {
+                repeat(land.size + pending) { i -> Box(Modifier.padding(horizontal = 2.dp).size(if (i == st.firstVisibleItemIndex) 14.dp else 5.dp, 5.dp).clip(RoundedCornerShape(50)).background(if (i == st.firstVisibleItemIndex) C.Emerald else C.Active)) }
+            }
+        }
+        if (port.isNotEmpty()) LazyRow(Modifier.fillMaxWidth().padding(top = 10.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(port, key = { "p$it" }) { s ->
+                Box(Modifier.height(170.dp).aspectRatio(9f / 16f).clip(RoundedCornerShape(R2.Card)).background(C.Surface).border(1.dp, C.Hairline, RoundedCornerShape(R2.Card))) {
+                    AsyncImage(urls[s] ?: localOrNull(s), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clickable { (urls[s] ?: localOrNull(s))?.let { vm.lightbox = it } })
+                    if (editable) RemoveDot(Modifier.align(Alignment.TopEnd)) { onRemove(s) }
+                }
+            }
+        }
+        if (editable) Row(Modifier.padding(start = 16.dp, top = 10.dp).clip(RoundedCornerShape(50)).border(1.dp, C.Hairline, RoundedCornerShape(50)).background(C.Surface).clickable(onClick = onAdd).padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Ic.ImagePlus, null, tint = C.Emerald, modifier = Modifier.size(14.dp))
+            Text(tr("Скриншот"), style = T.sans(12, color = C.TextSecondary), modifier = Modifier.padding(start = 6.dp))
+            Text("  16:9 · 9:16", style = T.mono(9, color = C.TextMuted))
+        }
+    }
+}
+
+@Composable
+private fun RemoveDot(modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.padding(8.dp).size(24.dp).clip(CircleShape).background(C.Canvas.copy(alpha = 0.78f)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(Ic.X, tr("Удалить"), tint = C.TextPrimary, modifier = Modifier.size(12.dp))
+    }
+}
+
+/** New emotion: name + its icon from the 24-icon set */
+@Composable
+private fun AddMoodSheet(onDismiss: () -> Unit, onDone: (String, String) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var icon by remember { mutableStateOf("neutral") }
+    BottomSheet(onDismiss) {
+        Text(tr("Новая эмоция"), style = T.sans(15, FontWeight.SemiBold))
+        SheetField(name, { name = it.take(40) }, tr("Например: Спокойствие"))
+        Text(tr("Иконка"), style = T.mono(9, color = C.TextMuted), modifier = Modifier.padding(top = 4.dp))
+        val cols = 6
+        Emo.all.chunked(cols).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                row.forEach { e ->
+                    val sel = e.key == icon
+                    Column(Modifier.width(52.dp).clip(RoundedCornerShape(R2.Ctl)).background(if (sel) e.color.copy(alpha = 0.12f) else Color.Transparent).border(1.dp, if (sel) e.color.copy(alpha = 0.6f) else Color.Transparent, RoundedCornerShape(R2.Ctl)).clickable { icon = e.key; if (name.isBlank()) name = e.label }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(e.icon, e.label, tint = if (sel) e.color else C.TextSecondary, modifier = Modifier.size(24.dp))
+                        Text(e.label, style = T.sans(8, color = if (sel) C.TextPrimary else C.TextMuted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp, start = 2.dp, end = 2.dp))
+                    }
+                }
+                repeat(cols - row.size) { Spacer(Modifier.width(52.dp)) }
+            }
+        }
+        SheetButton(tr("Добавить"), name.isNotBlank()) { onDone(name.trim(), icon) }
+    }
+}
+
+@Composable
+private fun AddTextSheet(title: String, hint: String, onDismiss: () -> Unit, onDone: (String) -> Unit) {
+    var v by remember { mutableStateOf("") }
+    BottomSheet(onDismiss) {
+        Text(title, style = T.sans(15, FontWeight.SemiBold))
+        SheetField(v, { v = it.take(40) }, hint)
+        SheetButton(tr("Добавить"), v.isNotBlank()) { onDone(v.trim()) }
+    }
+}
+
+@Composable
+fun BottomSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val a by animateFloatAsState(if (shown) 1f else 0f, tween(220), label = "sheet")
+    BackHandler(onBack = onDismiss)
+    Box(Modifier.fillMaxSize().background(C.Canvas.copy(alpha = 0.6f * a)).tap(onDismiss).imePadding(), contentAlignment = Alignment.BottomCenter) {
+        AnimatedVisibility(shown, enter = fadeIn() + scaleIn(initialScale = 0.96f), exit = fadeOut() + scaleOut()) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)).background(C.Surface).border(1.dp, C.Hairline, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)).tap {}.windowInsetsPadding(WindowInsets.navigationBars).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 4.dp).clip(RoundedCornerShape(50)).background(C.Active))
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetField(v: String, on: (String) -> Unit, hint: String) {
+    BasicTextField(v, on, singleLine = true, textStyle = T.sans(14), cursorBrush = SolidColor(C.Emerald), modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(R2.Ctl)).background(C.Canvas).border(1.dp, C.Hairline, RoundedCornerShape(R2.Ctl)).padding(12.dp),
+        decorationBox = { inner -> Box { if (v.isEmpty()) Text(hint, style = T.sans(14, color = C.TextMuted)); inner() } })
+}
+
+@Composable
+private fun SheetButton(text: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(R2.Ctl)).background(if (enabled) C.Emerald else C.Elevated).clickable(enabled = enabled, onClick = onClick).padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+        Text(text, style = T.sans(13, FontWeight.SemiBold, if (enabled) C.Canvas else C.TextMuted))
+    }
+}
+

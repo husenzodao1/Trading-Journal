@@ -7,6 +7,7 @@ export default {
       fontFamily: { // Inter (UI) + JetBrains Mono (рақамҳо)
         sans: ['var(--font-sans)', 'system-ui', 'sans-serif'],
         mono: ['var(--font-mono)', 'ui-monospace', 'monospace'],
+        display: ['"Instrument Serif"', 'Georgia', 'serif'],
       },
       colors: {
         canvas: '#0D0F13',

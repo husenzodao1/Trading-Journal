@@ -131,7 +131,7 @@ fun DashboardScreen(vm: AppViewModel) {
             val moods = list.filter { it.mood != null }.groupBy { it.mood!! }
             if (moods.isEmpty()) Text(tr("Ҳанӯз маълумот нест"), style = T.sans(11, color = C.TextMuted))
             val sorted = moods.entries.sortedByDescending { it.value.sumOf { r -> r.pnl } }
-            Collapsible(sorted.size) { n -> sorted.take(n).forEach { (m, rs) -> BarRow(m, rs.map { it.pnl }) } }
+            Collapsible(sorted.size) { n -> sorted.take(n).forEach { (m, rs) -> BarRow(tr(m), rs.map { it.pnl }) } }
         }
         if (offloaded.isNotEmpty()) Text(tr("Омор {n} савдои архивии телефонро низ дар бар мегирад", "n" to offloaded.size), style = T.sans(10, color = C.TextMuted), modifier = Modifier.align(Alignment.CenterHorizontally))
     }

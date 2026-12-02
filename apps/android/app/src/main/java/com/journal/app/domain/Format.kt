@@ -19,7 +19,7 @@ object Fmt {
     fun todayIso(tz: String?): String = ZonedDateTime.now(zone(tz)).toLocalDate().toString()
 
     fun dateShort(iso: String, tz: String?): String { val d = zdt(iso, tz); return "${d.dayOfMonth} ${MONTHS_SHORT[d.monthValue - 1]} ${d.year}" }
-    fun dateHeader(iso: String, tz: String?) = dateShort(iso, tz).uppercase(Locale("tg"))
+    fun dateHeader(iso: String, tz: String?) = dateShort(iso, tz).uppercase(Locale.ROOT)
     fun time(iso: String, tz: String?): String { val d = zdt(iso, tz); return String.format(Locale.US, "%02d:%02d", d.hour, d.minute) }
     fun timeEpoch(sec: Long, tz: String?): String { val d = Instant.ofEpochSecond(sec).atZone(zone(tz)); return String.format(Locale.US, "%02d:%02d", d.hour, d.minute) }
 

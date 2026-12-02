@@ -77,9 +77,12 @@ fun AppRoot(vm: AppViewModel = hiltViewModel()) {
     // Бе эффекти «stretch» — дизайни ҳамвор ва ишораҳои drawer аз рахҳои уфуқӣ
     CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
         Box(Modifier.fillMaxSize().background(C.Canvas)) {
-            // Реҷаи як соҳиб: бе бақайдгирӣ ва воридшавӣ
-            LaunchedEffect(Unit) { if (!vm.loaded) vm.bootstrap() }
-            if (!vm.loaded) Loading() else Shell(vm)
+            // Sign-in first (Google); then the journal
+            if (!vm.api.auth.signedIn) LoginScreen(vm)
+            else {
+                LaunchedEffect(Unit) { if (!vm.loaded) vm.bootstrap() }
+                if (!vm.loaded) Loading() else Shell(vm)
+            }
             ToastHost(vm.toast) { vm.clearToast() }
         }
     }
@@ -119,6 +122,7 @@ private fun Shell(vm: AppViewModel) {
                     Screen.Journal -> JournalScreen(vm)
                     Screen.Dashboard -> DashboardScreen(vm)
                     Screen.Calendar -> CalendarScreen(vm)
+                    Screen.Notes -> NotesScreen(vm)
                     Screen.Ai -> Unit
                 }
             }
@@ -126,6 +130,7 @@ private fun Shell(vm: AppViewModel) {
         if (!vm.chartFullscreen) BottomNav(vm)
     }
     if (vm.newTradeOpen) NewTradeDialog(vm)
+    vm.noteEditor?.let { target -> NoteEditor(vm, target) }
     if (vm.settingsOpen) SettingsDialog(vm)
     vm.lightbox?.let { src ->
         Box(Modifier.fillMaxSize().background(C.Canvas.copy(alpha = 0.95f)).tap { vm.lightbox = null }.padding(16.dp), contentAlignment = Alignment.Center) {
@@ -136,25 +141,35 @@ private fun Shell(vm: AppViewModel) {
 
 @Composable
 private fun Header(vm: AppViewModel) {
-    Row(Modifier.fillMaxWidth().height(48.dp).background(C.Surface).hairlineBottom().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.padding(4.dp).tap { vm.drawerOpen = !vm.drawerOpen }) { SidebarIcon(vm.drawerOpen) }
-        Spacer(Modifier.width(10.dp))
-        InstrumentSelector(vm)
-        Spacer(Modifier.weight(1f))
-        IconBtn(Ic.Settings, tr("Танзимот")) { vm.settingsOpen = true }
-        Spacer(Modifier.width(10.dp))
-        Box(Modifier.size(32.dp).clip(RoundedCornerShape(R2.Ctl)).background(C.Emerald).clickable { vm.newTradeOpen = true }, contentAlignment = Alignment.Center) {
-            Icon(Ic.PlusBold, tr("Сабти нав"), tint = C.Canvas, modifier = Modifier.size(16.dp))
+    val trades by vm.trades.collectAsState()
+    val offl by vm.offloaded.collectAsState()
+    val profile by vm.profile.collectAsState()
+    val manual = profile?.manualBalance ?: 10000.0
+    val balance = com.journal.app.domain.TradeMath.currentBalance(manual, trades.filter { it.status == "CLOSED" }.map { it.pnl } + offl.map { it.pnl })
+    val live = trades.filter { it.isOpen }.size
+    Box(Modifier.fillMaxWidth().height(52.dp).background(C.Surface).hairlineBottom().padding(horizontal = 12.dp)) {
+        Box(Modifier.align(Alignment.CenterStart).padding(4.dp).tap { vm.drawerOpen = !vm.drawerOpen }) { SidebarIcon(vm.drawerOpen) }
+        // Current balance — exactly in the centre of the header
+        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+            com.journal.app.ui.components.CountUpText(balance, { Fmt.money(it) }, T.mono(16, FontWeight.SemiBold), key = balance)
+            Text(if (live > 0) tr("Баланс · открыто {n}", "n" to live) else tr("Баланс"), style = T.sans(9, color = C.TextMuted))
+        }
+        Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
+            IconBtn(Ic.Settings, tr("Танзимот")) { vm.settingsOpen = true }
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.size(32.dp).clip(RoundedCornerShape(R2.Ctl)).background(C.Emerald).clickable { vm.newTradeOpen = true }, contentAlignment = Alignment.Center) {
+                Icon(Ic.PlusBold, tr("Сабти нав"), tint = C.Canvas, modifier = Modifier.size(16.dp))
+            }
         }
     }
 }
 
 @Composable
 private fun BottomNav(vm: AppViewModel) {
-    val items = listOf(Screen.Journal to Ic.CandlestickChart, Screen.Dashboard to Ic.BarChart2, Screen.Calendar to Ic.Calendar, Screen.Ai to Ic.Sparkles)
-    val labels = mapOf(Screen.Journal to tr("График"), Screen.Dashboard to tr("Дашборд"), Screen.Calendar to tr("Тақвим"), Screen.Ai to "AI")
+    val items = listOf(Screen.Journal to Ic.CandlestickChart, Screen.Dashboard to Ic.BarChart2, Screen.Calendar to Ic.Calendar, Screen.Notes to Ic.Notebook, Screen.Ai to Ic.Sparkles)
+    val labels = mapOf(Screen.Journal to tr("График"), Screen.Dashboard to tr("Дашборд"), Screen.Calendar to tr("Тақвим"), Screen.Notes to tr("Заметки"), Screen.Ai to "AI")
     BoxWithConstraints(Modifier.fillMaxWidth().background(C.Canvas).windowInsetsPadding(WindowInsets.navigationBars)) {
-        val cell = maxWidth / 4
+        val cell = maxWidth / items.size
         val x by animateDpAsState(cell * items.indexOfFirst { it.first == vm.screen }.coerceAtLeast(0), spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow), label = "nav")
         Box(Modifier.fillMaxWidth().height(1.dp).background(C.Hairline))
         Row(Modifier.fillMaxWidth().height(56.dp)) {
@@ -196,7 +211,7 @@ fun TradesDrawer(vm: AppViewModel) {
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().hairlineBottom().padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Field(q, { q = it }, Modifier.weight(1f), placeholder = tr("Ҷустуҷӯ..."), mono = false, number = false)
+                com.journal.app.ui.components.SearchField(q, { q = it }, tr("Ҷустуҷӯ..."), Modifier.weight(1f))
                 Box { IconBtn(Ic.Sliders, tr("Филтр"), size = 16.dp) { filters = !filters }
                     if (result != "all" || side != "all" || scope != "all") Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(6.dp).clip(RoundedCornerShape(3.dp)).background(C.Emerald)) }
             }

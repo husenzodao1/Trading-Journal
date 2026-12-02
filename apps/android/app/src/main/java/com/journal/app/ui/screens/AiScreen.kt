@@ -67,6 +67,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.windowInsetsPadding
 import com.journal.app.data.remote.ConversationDto
 import com.journal.app.data.remote.UiBlock
 import com.journal.app.domain.Fmt
@@ -74,7 +79,17 @@ import com.journal.app.i18n.tr
 import com.journal.app.ui.AiMsg
 import com.journal.app.ui.AppViewModel
 import com.journal.app.ui.Delivery
-import com.journal.app.ui.chart.CandleCanvas
+import com.journal.app.ui.chart.NativeChart
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.onFocusChanged
 import com.journal.app.ui.chart.ChartTrade
 import com.journal.app.ui.components.Ic
 import com.journal.app.ui.components.IconBtn
@@ -139,8 +154,8 @@ fun AiScreen(vm: AppViewModel) {
             when {
                 ai.loadingConv && ai.msgs.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Spinner(20.dp) }
                 ai.msgs.isEmpty() -> Column(Modifier.weight(1f).fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Icon(Ic.Sparkles, null, tint = C.Emerald, modifier = Modifier.size(28.dp))
-                    Text(tr("Хуш омадед. Таҳлили савдоро оғоз кунед."), style = T.sans(15, FontWeight.Medium), modifier = Modifier.padding(vertical = 18.dp), textAlign = TextAlign.Center)
+                    AiOrb(56.dp)
+                    WaveText(tr("Хуш омадед. Таҳлили савдоро оғоз кунед."), Modifier.padding(top = 22.dp))
                 }
                 else -> LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
                     itemsIndexed(ai.msgs) { _, m -> if (m.role == "user") UserBubble(m, vm) else AssistantMsg(m, vm) }
@@ -157,17 +172,22 @@ fun AiScreen(vm: AppViewModel) {
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(C.Surface).border(1.dp, C.Hairline, RoundedCornerShape(22.dp)).padding(5.dp), verticalAlignment = Alignment.Bottom) {
-                    Box(Modifier.size(32.dp).clip(CircleShape).clickable { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, contentAlignment = Alignment.Center) {
-                        Icon(Ic.Plus, tr("Иловаи файл"), tint = C.TextSecondary, modifier = Modifier.size(18.dp))
-                    }
-                    Box(Modifier.weight(1f).heightIn(min = 32.dp, max = 132.dp).padding(horizontal = 6.dp, vertical = 6.dp), contentAlignment = Alignment.CenterStart) {
-                        if (input.isEmpty()) Text(tr("Савол ё таҳлил..."), style = T.sans(14, color = C.TextMuted))
-                        BasicTextField(input, { input = it.take(8000) }, textStyle = T.sans(14), cursorBrush = SolidColor(C.Emerald), modifier = Modifier.fillMaxWidth())
-                    }
-                    val canSend = ai.streaming || input.isNotBlank() || image != null
-                    Box(Modifier.size(32.dp).clip(CircleShape).background(if (canSend) C.Emerald else C.Elevated).clickable(enabled = canSend) { if (ai.streaming) ai.stop() else send() }, contentAlignment = Alignment.Center) {
-                        Icon(if (ai.streaming) Ic.Stop else Ic.ArrowUp, if (ai.streaming) tr("Бас") else tr("Фиристодан"), tint = if (canSend) C.Canvas else C.TextMuted, modifier = Modifier.size(if (ai.streaming) 12.dp else 16.dp))
+                var focused by remember { mutableStateOf(false) }
+                val glow by animateColorAsState(if (focused) C.Emerald.copy(alpha = 0.55f) else C.Hairline, tween(220), label = "glow")
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(C.Surface).border(1.dp, glow, RoundedCornerShape(24.dp)).padding(horizontal = 6.dp, vertical = 6.dp)) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Box(Modifier.size(34.dp).clip(CircleShape).background(C.Elevated).clickable { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, contentAlignment = Alignment.Center) {
+                            Icon(Ic.Plus, tr("Иловаи файл"), tint = C.TextSecondary, modifier = Modifier.size(17.dp))
+                        }
+                        Box(Modifier.weight(1f).heightIn(min = 34.dp, max = 140.dp).padding(horizontal = 10.dp, vertical = 7.dp), contentAlignment = Alignment.CenterStart) {
+                            if (input.isEmpty()) Text(tr("Савол ё таҳлил..."), style = T.sans(14, color = C.TextMuted))
+                            BasicTextField(input, { input = it.take(8000) }, textStyle = T.sans(14).copy(lineHeight = 20.sp), cursorBrush = SolidColor(C.Emerald), modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused })
+                        }
+                        val canSend = ai.streaming || input.isNotBlank() || image != null
+                        val sendBg by animateColorAsState(if (canSend) C.Emerald else C.Elevated, tween(180), label = "send")
+                        Box(Modifier.size(34.dp).clip(CircleShape).background(sendBg).clickable(enabled = canSend) { if (ai.streaming) ai.stop() else send() }, contentAlignment = Alignment.Center) {
+                            Icon(if (ai.streaming) Ic.Stop else Ic.ArrowUp, if (ai.streaming) tr("Бас") else tr("Фиристодан"), tint = if (canSend) C.Canvas else C.TextMuted, modifier = Modifier.size(if (ai.streaming) 12.dp else 16.dp))
+                        }
                     }
                 }
             }
@@ -227,7 +247,7 @@ private fun SwipeRow(onDelete: () -> Unit, content: @Composable () -> Unit) {
     val slop = LocalViewConfiguration.current.touchSlop
     val del by rememberUpdatedState(onDelete)
     val progress = (offset.value / width).coerceIn(0f, 1f)
-    Box(Modifier.fillMaxWidth().onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }.pointerInput(Unit) {
+    Box(Modifier.fillMaxWidth().clipToBounds().onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }.pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             if (removed) return@awaitEachGesture
@@ -260,8 +280,13 @@ private fun SwipeRow(onDelete: () -> Unit, content: @Composable () -> Unit) {
         }
     }) {
         // Блоки сурх бо нишонаи сабад; ҳарчи бештар кашида шавад, ҳамон қадар равшантар
+        // Red block under the row: «Удалить» → morphs into ✓ when dragged almost to the end
+        val armed = progress > 0.55f
         Box(Modifier.matchParentSize().background(C.Danger.copy(alpha = 0.35f + 0.65f * progress)).padding(start = 18.dp), contentAlignment = Alignment.CenterStart) {
-            Icon(Ic.Trash, tr("Нест кардан"), tint = C.TextPrimary, modifier = Modifier.size(16.dp))
+            AnimatedContent(armed, transitionSpec = { (fadeIn(tween(160)) + scaleIn(tween(200), initialScale = 0.6f)) togetherWith (fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.6f)) }, label = "del") { a ->
+                if (a) Icon(Ic.Check, tr("Удалить"), tint = C.TextPrimary, modifier = Modifier.size(18.dp))
+                else Text(tr("Удалить"), style = T.sans(12, FontWeight.SemiBold, C.TextPrimary))
+            }
         }
         Box(Modifier.offset { IntOffset(offset.value.roundToInt(), 0) }) { content() }
     }
@@ -295,8 +320,19 @@ private fun AssistantMsg(m: AiMsg, vm: AppViewModel) {
     val clip = LocalClipboardManager.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         m.status?.let { Row(verticalAlignment = Alignment.CenterVertically) { Spinner(11.dp, C.TextSecondary, 1.2.dp); Text("  $it", style = T.sans(12, color = C.TextSecondary)) } }
-        if (m.pending && m.content.isEmpty() && m.status == null) TypingDots()
-        if (m.content.isNotEmpty()) Markdown(m.content)
+        if (m.pending && m.content.isEmpty() && m.status == null) Row(verticalAlignment = Alignment.CenterVertically) { AiOrb(18.dp); Spacer(Modifier.width(8.dp)); TypingDots() }
+        if (m.content.isNotEmpty()) {
+            // Smooth progressive reveal: catches up faster when far behind, never jumps
+            LaunchedEffect(m) {
+                while (true) {
+                    val target = m.content.length
+                    if (m.shown < target) m.shown = (m.shown + maxOf(2, (target - m.shown) / 12)).coerceAtMost(target)
+                    else if (!m.pending) break
+                    delay(16)
+                }
+            }
+            Markdown(m.content.take(m.shown.coerceAtLeast(0)))
+        }
         m.blocks.forEach { BlockView(it, vm) }
         if (!m.pending && m.content.isNotEmpty()) IconBtn(Ic.Copy, tr("Нусхабардорӣ"), tint = C.TextMuted, size = 14.dp, modifier = Modifier.offset((-4).dp)) { clip.setText(AnnotatedString(m.content)); vm.showToast(tr("Нусха гирифта шуд")) }
     }
@@ -332,9 +368,15 @@ private fun BlockView(b: UiBlock, vm: AppViewModel) {
                 Text("  ${b.timeframe}  ${Fmt.price(t.entry, b.decimals)} → ${Fmt.price(t.exit, b.decimals)}", style = T.mono(11, color = C.TextSecondary), modifier = Modifier.weight(1f), maxLines = 1)
                 Text(Fmt.money(t.pnl, true), style = T.mono(11, FontWeight.SemiBold, if (t.pnl >= 0) C.Emerald else C.Danger))
             }
-            Box(Modifier.fillMaxWidth().height(180.dp).padding(8.dp).tap { vm.select(t.id) }) {
-                CandleCanvas(b.candles, ChartTrade(t.direction, t.entry, t.exit, t.sl, t.tp, t.pnl, t.openedAt, t.closedAt))
+            var full by remember { mutableStateOf(false) }
+            val ct = ChartTrade(t.direction, t.entry, t.exit, t.sl, t.tp, t.pnl, t.openedAt, t.closedAt)
+            Box(Modifier.fillMaxWidth().height(200.dp)) {
+                NativeChart(b.candles, ct, b.decimals, true, null, "ai-${t.id}-${b.timeframe}", vm.tz, onTap = {}, modifier = Modifier.fillMaxSize())
+                Box(Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 6.dp).size(28.dp).clip(RoundedCornerShape(R2.Ctl)).background(C.Canvas.copy(alpha = 0.7f)).tap { full = true }, contentAlignment = Alignment.Center) {
+                    Icon(Ic.Maximize2, tr("Калон кардан"), tint = C.TextSecondary, modifier = Modifier.size(14.dp))
+                }
             }
+            if (full) FullscreenChart(b, ct, vm) { full = false }
             Row(Modifier.fillMaxWidth().clickable { vm.select(t.id) }.padding(8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 Icon(Ic.ExternalLink, null, tint = C.TextSecondary, modifier = Modifier.size(12.dp)); Text("  " + tr("Кушодани савдо"), style = T.sans(11, color = C.TextSecondary))
             }
@@ -361,6 +403,69 @@ private fun BlockView(b: UiBlock, vm: AppViewModel) {
         is UiBlock.SimilarityCards -> Column(Modifier.fillMaxWidth().surface()) {
             Row(Modifier.fillMaxWidth().hairlineBottom().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Ic.ScanSearch, null, tint = C.Emerald, modifier = Modifier.size(14.dp)); Text("  " + tr("Сетапҳои монанд"), style = T.sans(12, FontWeight.SemiBold)) }
             b.items.forEach { SimilarRow(it, vm.tz) { vm.select(it.id) } }
+        }
+    }
+}
+
+/** AI mark: soft breathing ring + slowly rotating sparkle */
+@Composable
+fun AiOrb(size: androidx.compose.ui.unit.Dp) {
+    val inf = androidx.compose.animation.core.rememberInfiniteTransition(label = "orb")
+    val rot by inf.animateFloat(0f, 360f, androidx.compose.animation.core.infiniteRepeatable(tween(9000, easing = androidx.compose.animation.core.LinearEasing)), label = "rot")
+    val pulse by inf.animateFloat(0.86f, 1.06f, androidx.compose.animation.core.infiniteRepeatable(tween(1600, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "p")
+    val tw by inf.animateFloat(0.35f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(900), androidx.compose.animation.core.RepeatMode.Reverse), label = "tw")
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val r = this.size.minDimension / 2
+            drawCircle(C.Emerald.copy(alpha = 0.10f * pulse), r * pulse)
+            drawCircle(C.Emerald.copy(alpha = 0.35f), r * 0.78f * pulse, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+            // orbiting dot
+            val a = Math.toRadians(rot.toDouble())
+            drawCircle(C.Emerald.copy(alpha = tw), 1.6.dp.toPx(), androidx.compose.ui.geometry.Offset(center.x + (r * 0.78f * pulse) * kotlin.math.cos(a).toFloat(), center.y + (r * 0.78f * pulse) * kotlin.math.sin(a).toFloat()))
+        }
+        Icon(Ic.Sparkles, null, tint = C.Emerald, modifier = Modifier.size(size * 0.46f).graphicsLayer { rotationZ = rot / 8f; scaleX = pulse; scaleY = pulse })
+    }
+}
+
+/** Letters rise and fall one after another, then the line rests 4 seconds — forever */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun WaveText(text: String, modifier: Modifier = Modifier) {
+    val anim = remember { Animatable(-1f) }
+    LaunchedEffect(text) {
+        while (true) {
+            anim.snapTo(-1f)
+            anim.animateTo(text.length + 3f, tween(text.length * 55 + 500, easing = androidx.compose.animation.core.LinearEasing))
+            delay(4000)
+        }
+    }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.foundation.layout.FlowRow(modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.Center) {
+        text.split(" ").forEachIndexed { wi, word ->
+            val offset = text.split(" ").take(wi).sumOf { it.length + 1 }
+            Row {
+                word.forEachIndexed { ci, ch ->
+                    val d = anim.value - (offset + ci)
+                    val lift = if (d in 0f..2f) kotlin.math.sin(d / 2f * Math.PI).toFloat() else 0f
+                    Text(ch.toString(), style = T.sans(16, FontWeight.Medium, androidx.compose.ui.graphics.lerp(C.TextPrimary, C.Emerald, lift)), modifier = Modifier.graphicsLayer { translationY = -lift * with(density) { 6.dp.toPx() } })
+                }
+                if (wi < text.split(" ").size - 1) Text(" ", style = T.sans(16, FontWeight.Medium))
+            }
+        }
+    }
+}
+
+/** Full-screen chart from the AI chat (pan / zoom like the main chart), without leaving the chat */
+@Composable
+private fun FullscreenChart(b: UiBlock.InlineChart, ct: ChartTrade, vm: AppViewModel, onClose: () -> Unit) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Column(Modifier.fillMaxSize().background(C.Canvas)) {
+            Row(Modifier.fillMaxWidth().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars).height(48.dp).hairlineBottom().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${b.symbol} ", style = T.mono(12, FontWeight.SemiBold)); Text(ct.direction, style = T.mono(12, color = if (ct.direction == "BUY") C.Emerald else C.Danger))
+                Text("  ${b.timeframe}", style = T.mono(11, color = C.TextSecondary), modifier = Modifier.weight(1f))
+                IconBtn(Ic.Minimize2, tr("Хурд кардан"), size = 18.dp, onClick = onClose)
+            }
+            NativeChart(b.candles, ct, b.decimals, true, null, "aifs-${b.symbol}-${b.timeframe}", vm.tz, onTap = {}, modifier = Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars))
         }
     }
 }

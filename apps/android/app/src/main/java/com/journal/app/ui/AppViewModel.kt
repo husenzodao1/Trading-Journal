@@ -25,7 +25,13 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import javax.inject.Inject
 
-enum class Screen { Journal, Dashboard, Calendar, Ai }
+enum class Screen { Journal, Dashboard, Calendar, Notes, Ai }
+
+/** What the full-screen note editor is editing */
+sealed interface NoteTarget {
+    data class Trade(val id: String) : NoteTarget
+    data class Free(val note: com.journal.app.data.remote.NoteDto?) : NoteTarget
+}
 
 @HiltViewModel
 class AppViewModel @Inject constructor(
@@ -33,12 +39,18 @@ class AppViewModel @Inject constructor(
     val archive: ArchiveRepository,
     val telemetry: TelemetryLogger,
     val api: ApiClient,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val app: android.content.Context,
 ) : ViewModel() {
     val trades: StateFlow<List<TradeDto>> = journal.trades.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val archived: StateFlow<List<ArchivedTrade>> = archive.archived.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val profile get() = journal.profile
     val taxonomies get() = journal.taxonomies
     val offloaded get() = journal.offloaded
+    val notes get() = journal.notes
+
+    var noteEditor by mutableStateOf<NoteTarget?>(null)
+    /** Auto-screenshot progress per trade id: number of finished timeframes (0..4); absent = idle */
+    val autoShots = androidx.compose.runtime.mutableStateMapOf<String, Int>()
 
     var loaded by mutableStateOf(false); private set
     var online by mutableStateOf(true); private set
@@ -77,7 +89,33 @@ class AppViewModel @Inject constructor(
         }
         loaded = true
         telemetry.log("app_open", activePair)
+        startLiveLoop()
         if (!online) showToast(tr("Офлайн: маълумоти нигоҳдошта нишон дода мешавад"))
+    }
+
+    private var liveLoop: kotlinx.coroutines.Job? = null
+    /** While there are open positions or limit orders: refresh every 45s (the server settles SL/TP/limit hits) */
+    private fun startLiveLoop() {
+        if (liveLoop?.isActive == true) return
+        liveLoop = viewModelScope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(45_000)
+                if (trades.value.any { it.isOpen || it.isPending }) {
+                    val before = trades.value.filter { it.isOpen || it.isPending }.associate { it.id to it.status }
+                    runCatching { journal.bootstrap() }
+                    val after = trades.value.associateBy { it.id }
+                    before.forEach { (id, st) ->
+                        val t = after[id] ?: return@forEach
+                        if (st != t.status) showToast(when {
+                            t.status == "CLOSED" && t.closeReason == "sl" -> tr("Сработал Stop-Loss: {p}", "p" to "${t.pair} ${Fmt.money(t.pnl, true)}")
+                            t.status == "CLOSED" && t.closeReason == "tp" -> tr("Сработал Take-Profit: {p}", "p" to "${t.pair} ${Fmt.money(t.pnl, true)}")
+                            t.status == "OPEN" -> tr("Лимитный ордер исполнен: {p}", "p" to t.pair)
+                            else -> tr("Сделка закрыта")
+                        })
+                    }
+                }
+            }
+        }
     }
 
     fun instrument(symbol: String): InstrumentDto? = journal.instruments.value[symbol] ?: Instruments.featured[symbol]
@@ -123,7 +161,12 @@ class AppViewModel @Inject constructor(
         try {
             val t = journal.create(req)
             if (t == null) showToast(tr("Офлайн: савдо баъдтар фиристода мешавад"))
-            else { selectedId = t.id; showToast(tr("Сабт шуд")) }
+            else {
+                selectedId = t.id; activePair = t.pair; showToast(tr("Сабт шуд"))
+                // Straight to the note: auto screenshots of 4 timeframes are attached in the background
+                noteEditor = NoteTarget.Trade(t.id)
+                autoScreenshots(t)
+            }
             onDone(true)
         } catch (e: Exception) { showToast(e.message ?: tr("Хатогӣ")); onDone(false) }
     }
@@ -134,6 +177,47 @@ class AppViewModel @Inject constructor(
         catch (e: Exception) { showToast(e.message ?: tr("Хатогӣ")) }
         onDone()
     }
+
+    /** Cancel a pending limit order */
+    fun cancelPending(id: String, onDone: () -> Unit = {}) = viewModelScope.launch {
+        try { api.deleteTrade(id); journal.removeLocal(listOf(id)); if (selectedId == id) selectedId = trades.value.firstOrNull { it.pair == activePair && it.id != id }?.id; showToast(tr("Лимитный ордер отменён")) }
+        catch (e: Exception) { showToast(e.message ?: tr("Хатогӣ")) }
+        onDone()
+    }
+
+    /** Renders ENTRY/SL/TP charts on 4 timeframes (chosen by trade size) and attaches them to the trade */
+    fun autoScreenshots(t: TradeDto) = viewModelScope.launch {
+        val tfs = com.journal.app.ui.chart.ChartBitmap.timeframesFor(t.entryPrice, t.sl, t.tp)
+        autoShots[t.id] = 0
+        val paths = mutableListOf<String>()
+        val dec = instrument(t.pair)?.decimals ?: 2
+        for (tf in tfs) {
+            runCatching {
+                val c = journal.candles(t.pair, tf, null, null)
+                val ct = com.journal.app.ui.chart.ChartTrade(t.direction, t.entryPrice, t.exitPrice, t.sl, t.tp, t.pnl, Fmt.epoch(t.openedAt), t.closedAt?.let(Fmt::epoch), t.isPending)
+                val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    com.journal.app.ui.chart.ChartBitmap.webp(com.journal.app.ui.chart.ChartBitmap.render(app, c.candles, ct, c.decimals.takeIf { it > 0 } ?: dec, "${t.pair}  $tf  ${t.direction}", tz))
+                }
+                paths += api.uploadMedia(t.id, bytes, "image/webp")
+            }
+            autoShots[t.id] = (autoShots[t.id] ?: 0) + 1
+        }
+        if (paths.isNotEmpty()) {
+            val cur = trades.value.firstOrNull { it.id == t.id }?.screenshotPaths ?: t.screenshotPaths
+            runCatching { journal.patch(t.id, kotlinx.serialization.json.buildJsonObject { put("screenshot_paths", kotlinx.serialization.json.JsonArray((paths + cur).distinct().take(10).map { kotlinx.serialization.json.JsonPrimitive(it) })) }) }
+        }
+        autoShots.remove(t.id)
+    }
+
+    /** Create or update a free note; returns the saved note */
+    suspend fun saveNote(existing: com.journal.app.data.remote.NoteDto?, body: JsonObject): com.journal.app.data.remote.NoteDto? = try {
+        val saved = if (existing == null || existing.id.isBlank()) api.createNote(api.json.decodeFromJsonElement(com.journal.app.data.remote.NoteDto.serializer(), body))
+            else api.patchNote(existing.id, body)
+        journal.notes.value = listOf(saved) + journal.notes.value.filter { it.id != saved.id }
+        saved
+    } catch (e: Exception) { showToast(e.message ?: tr("Хатогӣ")); null }
+
+    suspend fun deleteNote(id: String) = runCatching { api.delete("/api/notes/$id"); journal.notes.value = journal.notes.value.filter { it.id != id } }.isSuccess
 
     /** patch бо интизорӣ (барои нишонаи «сабт…») */
     suspend fun patchNow(id: String, body: JsonObject, ok: String? = null): Boolean = try {

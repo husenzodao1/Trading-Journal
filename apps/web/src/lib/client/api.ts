@@ -1,11 +1,12 @@
 'use client';
-/** fetch ба API (реҷаи як соҳиб — бе токен), хатогиҳои тарҷумашуда ва хонандаи SSE */
+/** API fetch (Bearer token in Google mode + language header), translated errors and the SSE reader */
 import { t } from '@/lib/i18n';
+import { authHeaders } from './auth';
 
 export class ApiError extends Error { constructor(public status: number, message: string, public code?: string) { super(message); } }
 
 export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
-  const headers: Record<string, string> = { ...(init.headers as Record<string, string> | undefined) };
+  const headers: Record<string, string> = { ...(await authHeaders()), ...(init.headers as Record<string, string> | undefined) };
   let body = init.body;
   if (init.json !== undefined) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(init.json); }
   let res: Response;
@@ -19,14 +20,14 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
 }
 
 export async function apiBlob(path: string): Promise<Blob> {
-  const res = await fetch(path);
+  const res = await fetch(path, { headers: await authHeaders() });
   if (!res.ok) throw new ApiError(res.status, t('Экспорт иҷро нашуд'));
   return res.blob();
 }
 
 /** POST + хондани SSE (event/data) */
 export async function streamSSE(path: string, json: unknown, onEvent: (event: string, data: unknown) => void, signal: AbortSignal) {
-  const res = await fetch(path, { method: 'POST', signal, headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' }, body: JSON.stringify(json) });
+  const res = await fetch(path, { method: 'POST', signal, headers: { ...(await authHeaders()), 'Content-Type': 'application/json', Accept: 'text/event-stream' }, body: JSON.stringify(json) });
   if (!res.ok || !res.body) {
     const j = (await res.json().catch(() => ({}))) as { error?: string };
     throw new ApiError(res.status, t(j.error ?? t("AI ҷавоб надод")));

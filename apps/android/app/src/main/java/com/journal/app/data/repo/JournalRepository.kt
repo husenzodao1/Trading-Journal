@@ -33,6 +33,7 @@ class JournalRepository @Inject constructor(private val api: ApiClient, private 
     val profile = MutableStateFlow<ProfileDto?>(null)
     val taxonomies = MutableStateFlow<List<TaxonomyDto>>(emptyList())
     val offloaded = MutableStateFlow<List<OffloadedDto>>(emptyList())
+    val notes = MutableStateFlow<List<com.journal.app.data.remote.NoteDto>>(emptyList())
     val instruments = MutableStateFlow<Map<String, InstrumentDto>>(emptyMap())
 
     val trades: Flow<List<TradeDto>> = db.trades().observe().map { rows -> rows.mapNotNull { runCatching { json.decodeFromString(TradeDto.serializer(), it.json) }.getOrNull() } }
@@ -54,7 +55,7 @@ class JournalRepository @Inject constructor(private val api: ApiClient, private 
     }
 
     private fun apply(b: BootstrapDto) {
-        profile.value = b.profile; taxonomies.value = b.taxonomies; offloaded.value = b.offloaded
+        profile.value = b.profile; taxonomies.value = b.taxonomies; offloaded.value = b.offloaded; notes.value = b.notes
     }
 
     suspend fun upsertLocal(t: TradeDto) = db.trades().upsert(listOf(cache(t)))

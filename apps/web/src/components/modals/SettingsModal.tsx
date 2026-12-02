@@ -121,7 +121,7 @@ export function SettingsModal() {
         <div className="flex flex-col gap-2 border-t border-hairline pt-3">
           <span className="flex items-center gap-1.5 text-[11px] text-txt-secondary"><Languages className="h-3.5 w-3.5" strokeWidth={1.5} />{t("Забон")}</span>
           <div className="grid grid-cols-2 gap-2">
-            {([['tg', t("Тоҷикӣ")], ['ru', t("Русский")]] as Array<[Lang, string]>).map(([l, label]) => (
+            {([['ru', 'Русский'], ['en', 'English']] as Array<[Lang, string]>).map(([l, label]) => (
               <button key={l} type="button" onClick={() => { if (l !== getLang()) setLang(l); }}
                 className={`rounded-ctl border px-3 py-2 transition-colors ${getLang() === l ? 'border-emerald bg-emerald/10 text-emerald' : 'border-hairline bg-canvas text-txt-secondary hover:text-txt-primary'}`}>{label}</button>
             ))}

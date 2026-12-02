@@ -39,7 +39,28 @@ data class TradeDto(
     @SerialName("is_locked") val isLocked: Boolean = false,
     val source: String = "manual",
     @SerialName("updated_at") val updatedAt: String? = null,
-) { val buy get() = direction == "BUY" }
+    @SerialName("order_type") val orderType: String = "market",
+    @SerialName("close_reason") val closeReason: String? = null,
+) {
+    val buy get() = direction == "BUY"
+    val isPending get() = status == "PENDING"
+    val isOpen get() = status == "OPEN"
+}
+
+/** Free day note */
+@Serializable
+data class NoteDto(
+    val id: String = "",
+    val day: String,
+    val title: String = "",
+    val body: String = "",
+    val mood: String? = null,
+    val tags: List<String> = emptyList(),
+    @SerialName("screenshot_paths") val screenshotPaths: List<String> = emptyList(),
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+)
+@Serializable data class NoteEnvelope(val note: NoteDto)
 
 @Serializable
 data class ProfileDto(
@@ -64,7 +85,7 @@ data class OffloadedDto(
 )
 
 @Serializable
-data class BootstrapDto(val profile: ProfileDto? = null, val trades: List<TradeDto> = emptyList(), val taxonomies: List<TaxonomyDto> = emptyList(), val offloaded: List<OffloadedDto> = emptyList(), val balance: Double = 0.0)
+data class BootstrapDto(val profile: ProfileDto? = null, val trades: List<TradeDto> = emptyList(), val taxonomies: List<TaxonomyDto> = emptyList(), val offloaded: List<OffloadedDto> = emptyList(), val balance: Double = 0.0, val notes: List<NoteDto> = emptyList())
 
 @Serializable
 data class InstrumentDto(
@@ -116,4 +137,5 @@ data class NewTradeReq(
     val lot: Double, val leverage: Int, val status: String, @SerialName("opened_at") val openedAt: String, @SerialName("closed_at") val closedAt: String?,
     val note: String, val mood: String?, val tags: List<String>, @SerialName("discipline_rules") val disciplineRules: List<RuleDto>,
     @SerialName("screenshot_paths") val screenshotPaths: List<String> = emptyList(),
+    @SerialName("order_type") val orderType: String = "market",
 )

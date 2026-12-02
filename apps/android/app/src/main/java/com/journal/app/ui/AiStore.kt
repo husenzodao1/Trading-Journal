@@ -32,6 +32,8 @@ class AiMsg(val role: String, content: String = "", val images: List<String> = e
     var status by mutableStateOf<String?>(null)
     var pending by mutableStateOf(false)
     var delivery by mutableStateOf(delivery)
+    /** Characters already revealed on screen (typewriter); history is shown at once */
+    var shown by androidx.compose.runtime.mutableIntStateOf(content.length)
     val blocks = mutableStateListOf<UiBlock>()
 }
 
@@ -85,7 +87,15 @@ class AiStore(private val api: ApiClient, private val scope: CoroutineScope, pri
                 remoteGenerating = generating
                 // Танҳо агар тағйир ёфта бошад, рӯйхатро иваз мекунем (бе «ҷаҳиш»)
                 val same = msgs.size == r.messages.size && msgs.zip(r.messages).all { (a, b) -> a.content == b.content && a.blocks.size == b.uiBlocks.size && a.pending == (generating && b.status == "streaming") }
-                if (!same) { msgs.clear(); r.messages.forEach { msgs += toMsg(it, generating) } }
+                if (!same) {
+                    if (msgs.size == r.messages.size && msgs.zip(r.messages).all { (a, b) -> a.role == b.role }) {
+                        // Same shape: update in place so the typewriter continues smoothly
+                        msgs.zip(r.messages).forEach { (a, b) ->
+                            a.content = b.content; a.pending = generating && b.status == "streaming"
+                            if (a.blocks.size != b.uiBlocks.size) { a.blocks.clear(); b.uiBlocks.mapNotNull { UiBlock.parse(api.json, it) }.forEach(a.blocks::add) }
+                        }
+                    } else { msgs.clear(); r.messages.forEach { msgs += toMsg(it, generating).also { m -> if (m.pending) m.shown = 0 } } }
+                }
                 if (!generating) { loadConvs(); break }
                 delay(1500)
             }
@@ -104,7 +114,7 @@ class AiStore(private val api: ApiClient, private val scope: CoroutineScope, pri
         if ((text.isBlank() && image == null) || streaming) return
         pollJob?.cancel()
         val user = AiMsg("user", text, listOfNotNull(image), Delivery.Sending)
-        val reply = AiMsg("assistant").apply { pending = true }
+        val reply = AiMsg("assistant").apply { pending = true; shown = 0 }
         msgs += user; msgs += reply
         streaming = true
         var convId = active
