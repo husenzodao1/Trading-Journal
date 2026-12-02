@@ -150,7 +150,7 @@ export function NoteCard({ trade }: { trade: Trade }) {
         <ChipStrip placeholder={t("Қоида...")} readOnly={!editable} onAdd={async (v) => { const l = await addTaxonomy('rule', v); const all = [...new Set([...opts('rule'), ...trade.discipline_rules.map((r) => r.label), l])]; patch({ discipline_rules: all.map((x) => ({ label: x, checked: x === l || checkedRules.includes(x) })) }); }}>
           {sortLabels(editable ? [...new Set([...opts('rule'), ...trade.discipline_rules.map((r) => r.label)])] : trade.discipline_rules.map((r) => r.label)).map((r) => {
             const on = checkedRules.includes(r);
-            return <Chip key={r} active={on} tone={!editable && !on ? 'muted' : 'emerald'} onClick={editable ? () => toggleRule(r) : undefined}>{on ? <Check className="h-3 w-3" strokeWidth={1.75} /> : <Circle className="h-3 w-3" strokeWidth={1.75} />}<span>{r}</span></Chip>;
+            return <Chip key={r} active={on} tone={!editable && !on ? 'muted' : 'emerald'} onClick={editable ? () => toggleRule(r) : undefined}>{on ? <Check className="h-3 w-3" strokeWidth={1.75} /> : <Circle className="h-3 w-3" strokeWidth={1.75} />}<span>{t(r)}</span></Chip>;
           })}
           {!editable && !trade.discipline_rules.length && <span className="font-mono text-[11px] text-txt-muted">—</span>}
         </ChipStrip>
