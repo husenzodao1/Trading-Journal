@@ -53,7 +53,7 @@ export const POST = route(async (req: Request) => {
     const row = await buildTradeRow(userId, {
       pair: inst.symbol, direction: t.direction, timeframe: 'M15', entry_price: t.entry_price, exit_price: t.exit_price ?? null,
       sl: t.sl ?? null, tp: t.tp ?? null, lot: t.lot, leverage: t.leverage ?? prof.default_leverage ?? 500, commission: t.commission, swap: t.swap,
-      status: t.status, opened_at: new Date(t.opened_at).toISOString(), closed_at: t.closed_at ? new Date(t.closed_at).toISOString() : null,
+      status: t.status, order_type: 'market', opened_at: new Date(t.opened_at).toISOString(), closed_at: t.closed_at ? new Date(t.closed_at).toISOString() : null,
       note: '', mood: null, tags: [], discipline_rules: [], screenshot_paths: [],
     }, { broker_ticket: ticket, source: 'mt5' });
     if (net != null && t.status === 'CLOSED') row.pnl = net;

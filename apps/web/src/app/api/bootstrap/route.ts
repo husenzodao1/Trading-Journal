@@ -3,6 +3,7 @@ import { ok, route } from '@/lib/http';
 import { requireUser } from '@/lib/supabase/server';
 import { TRADE_COLUMNS, normalizeTrade } from '@/lib/trades';
 import { round } from '@tj/shared';
+import { sweep } from '@/lib/sweep';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,6 +14,8 @@ export const GET = route(async (req: Request) => {
     const ins = await sb.from('profiles').insert({ id: user.id }).select('*').single();
     profile = ins.data;
   }
+  // Before showing positions: settle SL/TP hits and limit fills (bounded in time)
+  await Promise.race([sweep(user.id, 7000), new Promise((r) => setTimeout(r, 8000))]);
   const [trades, tax, off] = await Promise.all([
     sb.from('trades').select(TRADE_COLUMNS).order('opened_at', { ascending: false }).limit(5000),
     sb.from('user_taxonomies').select('id,type,label,sort_order').order('sort_order'),

@@ -33,9 +33,10 @@ export const PATCH = route(async (req: Request, { params }: Ctx) => {
     if (patch.exit_price == null) { const inst = await getInstrument(cur.pair); if (inst) patch.exit_price = await livePrice(inst); }
     patch.closed_at = patch.closed_at ?? new Date().toISOString();
   }
+  const closingNow = patch.status === 'CLOSED' && cur.status !== 'CLOSED';
   const merged = TradeCreateSchema.parse({
     pair: cur.pair, direction: cur.direction, timeframe: cur.timeframe, entry_price: cur.entry_price, exit_price: cur.exit_price,
-    sl: cur.sl, tp: cur.tp, lot: cur.lot, leverage: cur.leverage, commission: cur.commission, swap: cur.swap, status: cur.status,
+    sl: cur.sl, tp: cur.tp, lot: cur.lot, leverage: cur.leverage, commission: cur.commission, swap: cur.swap, status: cur.status, order_type: cur.order_type,
     opened_at: new Date(cur.opened_at).toISOString(), closed_at: cur.closed_at ? new Date(cur.closed_at).toISOString() : null,
     note: cur.note, mood: cur.mood, tags: cur.tags, discipline_rules: cur.discipline_rules, screenshot_paths: cur.screenshot_paths,
     ...Object.fromEntries(Object.entries(patch).filter(([k, v]) => v !== undefined && k !== 'is_locked')),
@@ -44,6 +45,9 @@ export const PATCH = route(async (req: Request, { params }: Ctx) => {
   const upd: Record<string, unknown> = { ...row };
   delete upd.user_id;
   if (patch.is_locked) { upd.is_locked = true; upd.locked_at = new Date().toISOString(); }
+  if (closingNow) upd.close_reason = 'manual';
+  // A pending limit order keeps its status unless explicitly changed
+  if (cur.status === 'PENDING' && patch.status === undefined) upd.status = 'PENDING';
   const { data, error } = await sb.from('trades').update(upd).eq('id', id).select(TRADE_COLUMNS).single();
   if (error) {
     if (error.code === 'P0001') {

@@ -19,7 +19,9 @@ export const TradeCreateSchema = z.object({
   leverage: z.coerce.number().int().positive().max(10000),
   commission: num.default(0),
   swap: num.default(0),
-  status: z.enum(['OPEN', 'CLOSED']).default('CLOSED'),
+  status: z.enum(['OPEN', 'CLOSED', 'PENDING']).default('CLOSED'),
+  /** market — сразу по рынку; limit — отложенный ордер по entry_price */
+  order_type: z.enum(['market', 'limit']).default('market'),
   opened_at: z.string().datetime({ offset: true }),
   closed_at: z.string().datetime({ offset: true }).nullable().optional(),
   note: z.string().max(10000).default(''),

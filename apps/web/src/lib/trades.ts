@@ -40,6 +40,7 @@ export async function buildTradeRow(userId: string, rawInput: TradeCreate, extra
   const inst = await getInstrument(rawInput.pair);
   if (!inst) throw new HttpError(404, 'Асбоб ёфт нашуд. Аввал онро аз ҷустуҷӯ интихоб кунед');
   // Нархи даромад гузошта нашуда бошад → нархи ҳозираи бозор
+  if (rawInput.order_type === 'limit' && rawInput.entry_price == null) throw new HttpError(422, 'Для лимитного ордера укажите цену');
   const input = { ...rawInput, entry_price: rawInput.entry_price ?? (await livePrice(inst)) };
   const rate = await quoteUsdRate(inst);
   const m = {
@@ -49,6 +50,7 @@ export async function buildTradeRow(userId: string, rawInput: TradeCreate, extra
   };
   const checked = input.discipline_rules.filter((r) => r.checked).map((r) => r.label);
   const closed = input.status === 'CLOSED' && input.exit_price != null;
+  const pending = input.order_type === 'limit' && input.status === 'PENDING';
   return {
     user_id: userId,
     pair: inst.symbol,
@@ -65,7 +67,8 @@ export async function buildTradeRow(userId: string, rawInput: TradeCreate, extra
     swap: input.swap,
     pnl: closed ? computeNetPnl(m) : 0,
     rr: closed ? computeRR(m) : 0,
-    status: closed ? 'CLOSED' : 'OPEN',
+    status: closed ? 'CLOSED' : pending ? 'PENDING' : 'OPEN',
+    order_type: input.order_type,
     opened_at: input.opened_at,
     closed_at: closed ? input.closed_at ?? input.opened_at : null,
     session: classifySession(input.opened_at),
@@ -99,7 +102,7 @@ export async function backfillVectors(trade: { id: string; user_id: string; pair
   }
 }
 
-export const TRADE_COLUMNS = 'id,user_id,broker_ticket,source,pair,direction,timeframe,entry_price,exit_price,sl,tp,lot,leverage,margin,commission,swap,pnl,rr,status,opened_at,closed_at,session,note,mood,tags,discipline_rules,discipline_score,screenshot_paths,is_locked,locked_at,created_at,updated_at';
+export const TRADE_COLUMNS = 'id,user_id,broker_ticket,source,pair,direction,timeframe,entry_price,exit_price,sl,tp,lot,leverage,margin,commission,swap,pnl,rr,status,opened_at,closed_at,session,note,mood,tags,discipline_rules,discipline_score,screenshot_paths,is_locked,locked_at,created_at,updated_at,order_type,close_reason';
 
 export function normalizeTrade<T extends Record<string, unknown>>(t: T) {
   const n = (k: string) => (t[k] == null ? null : Number(t[k]));
