@@ -1,8 +1,10 @@
-/** Форматкунии тоҷикӣ: санаҳо, моҳҳо, рақамҳо */
+/** Date / number formatting. Short month names are switchable (RU default, EN via setMonthNamesShort). */
 export const MONTHS_TG = ['Январ', 'Феврал', 'Март', 'Апрел', 'Май', 'Июн', 'Июл', 'Август', 'Сентябр', 'Октябр', 'Ноябр', 'Декабр'];
 export const MONTHS_SHORT_TG = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
 export const WEEKDAYS_SHORT_TG = ['Душ', 'Сеш', 'Чор', 'Пан', 'Ҷум', 'Шан', 'Якш'];
 export const WEEKDAYS_MINI_TG = ['Дш', 'Сш', 'Чш', 'Пш', 'Ҷм', 'Шн', 'Яш'];
+let MONTH_NAMES_SHORT = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
+export function setMonthNamesShort(names: string[]) { if (names.length === 12) MONTH_NAMES_SHORT = names; }
 
 /** Қисмҳои сана дар минтақаи вақти додашуда */
 export function zonedParts(d: Date | string | number, timeZone = 'Asia/Dushanbe') {
@@ -15,7 +17,7 @@ export function zonedParts(d: Date | string | number, timeZone = 'Asia/Dushanbe'
 
 export function fmtDateShort(d: Date | string | number, tz?: string): string {
   const p = zonedParts(d, tz);
-  return `${p.d} ${MONTHS_SHORT_TG[p.m - 1]} ${p.y}`;
+  return `${p.d} ${MONTH_NAMES_SHORT[p.m - 1]} ${p.y}`;
 }
 export function fmtDateHeader(d: Date | string | number, tz?: string): string {
   return fmtDateShort(d, tz).toUpperCase();

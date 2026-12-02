@@ -4,6 +4,7 @@
  * Params: t('Барои {pair} сабт нест', { pair }).
  */
 import { RU } from './i18n.ru';
+import { setMonthNamesShort } from '@tj/shared';
 import RU_EN from '../../../../i18n/ru-en.json';
 
 const EN = RU_EN as Record<string, string>;
@@ -38,6 +39,7 @@ const MONTHS_SHORT = {
 };
 const WD_SHORT = { en: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], ru: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] };
 const WD_MINI = { en: ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'], ru: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] };
+setMonthNamesShort(MONTHS_SHORT[current]);
 export const months = () => MONTHS[current];
 export const monthsShort = () => MONTHS_SHORT[current];
 export const weekdaysShort = () => WD_SHORT[current];

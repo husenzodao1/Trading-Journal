@@ -32,7 +32,8 @@ export function ChipStrip({ children, onAdd, placeholder, mono = false, readOnly
   );
 }
 
-export function Chip({ active, onClick, children, mono = false, tone = 'emerald' }: { active?: boolean; onClick?: () => void; children: ReactNode; mono?: boolean; tone?: 'emerald' | 'amber' | 'muted' }) {
+export function Chip({ active, onClick, children: raw, mono = false, tone = 'emerald' }: { active?: boolean; onClick?: () => void; children: ReactNode; mono?: boolean; tone?: 'emerald' | 'amber' | 'muted' }) {
+  const children = typeof raw === 'string' ? t(raw) : raw;
   const on = tone === 'amber' ? 'border-amber bg-amber/10 text-amber' : 'border-emerald bg-emerald/10 text-emerald';
   const Tag = onClick ? 'button' : 'span';
   return (
