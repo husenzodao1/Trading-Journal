@@ -62,6 +62,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -122,12 +125,25 @@ fun NotesScreen(vm: AppViewModel) {
     val today = Fmt.todayIso(tz)
     val scope = rememberCoroutineScope()
     var confirm by remember { mutableStateOf<Pair<NoteItem, () -> Unit>?>(null) }
+    var pickMissing by remember { mutableStateOf(false) }
+    val missing = remember(trades) { trades.filter { it.note.isBlank() && !it.isPending }.sortedByDescending { it.openedAt } }
     Box(Modifier.fillMaxSize().gridPaper()) {
-        if (groups.isEmpty()) Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(56.dp).surface(R2.Card, C.Surface), contentAlignment = Alignment.Center) { Icon(Ic.Notebook, null, tint = C.TextSecondary, modifier = Modifier.size(26.dp)) }
+        if (groups.isEmpty() && missing.isEmpty()) Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(56.dp).surface(R2.Card, C.Surface), contentAlignment = Alignment.Center) { Icon(Ic.NoteCandle, null, tint = C.TextSecondary, modifier = Modifier.size(26.dp)) }
             Text(tr("Заметок пока нет"), style = T.sans(14, FontWeight.SemiBold), modifier = Modifier.padding(top = 14.dp))
             Text(tr("Записывайте мысли, эмоции и скриншоты — всё по дням."), style = T.sans(12, color = C.TextSecondary), modifier = Modifier.padding(top = 4.dp))
         } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Trades without a note → offer to fill them in
+            if (missing.isNotEmpty()) item(key = "missing") {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(R2.Card)).background(C.Amber.copy(alpha = 0.07f)).border(1.dp, C.Amber.copy(alpha = 0.35f), RoundedCornerShape(R2.Card)).clickable { pickMissing = true }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Ic.NoteCandle, null, tint = C.Amber, modifier = Modifier.size(18.dp))
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text(tr("Сделок без заметки: {n}", "n" to missing.size), style = T.sans(13, FontWeight.SemiBold))
+                        Text(tr("Заполнить сейчас?"), style = T.sans(11, color = C.TextSecondary))
+                    }
+                    Icon(Ic.ChevronRight, null, tint = C.Amber, modifier = Modifier.size(16.dp))
+                }
+            }
             groups.forEach { (day, list) ->
                 item(key = "d$day") { DayHeader(day, day == today, list.size) }
                 items(list, key = { when (it) { is TradeItem -> "t" + it.t.id; is FreeItem -> "n" + it.n.id } }) { it ->
@@ -143,6 +159,19 @@ fun NotesScreen(vm: AppViewModel) {
         // + new note
         Box(Modifier.align(Alignment.BottomEnd).padding(18.dp).size(54.dp).clip(CircleShape).background(C.Emerald).clickable { vm.noteEditor = NoteTarget.Free(null) }, contentAlignment = Alignment.Center) {
             Icon(Ic.PlusBold, tr("Новая заметка"), tint = C.Canvas, modifier = Modifier.size(22.dp))
+        }
+        if (pickMissing) BottomSheet({ pickMissing = false }) {
+            Text(tr("Сделки без заметки"), style = T.sans(15, FontWeight.SemiBold))
+            LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(missing, key = { it.id }) { t ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(R2.Ctl)).background(C.Canvas).border(1.dp, C.Hairline, RoundedCornerShape(R2.Ctl)).clickable { pickMissing = false; vm.noteEditor = NoteTarget.Trade(t.id) }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(t.pair, style = T.mono(12, FontWeight.SemiBold))
+                        Text("  ${t.direction}", style = T.mono(11, color = if (t.buy) C.Emerald else C.Danger))
+                        Text("  ${Fmt.dateShort(t.openedAt, tz)} · ${Fmt.time(t.openedAt, tz)}", style = T.mono(10, color = C.TextMuted), modifier = Modifier.weight(1f))
+                        if (t.status == "CLOSED") Text(Fmt.money(t.pnl, true), style = T.mono(11, FontWeight.SemiBold, if (t.pnl >= 0) C.Emerald else C.Danger)) else Text("OPEN", style = T.mono(10, color = C.Amber))
+                    }
+                }
+            }
         }
         confirm?.let { (item, cancel) ->
             BottomSheet({ cancel(); confirm = null }) {
@@ -282,7 +311,6 @@ fun NoteEditor(vm: AppViewModel, target: NoteTarget) {
     var addMood by remember { mutableStateOf(false) }
     var addTag by remember { mutableStateOf(false) }
     var addRule by remember { mutableStateOf(false) }
-    var replacing by remember { mutableStateOf<String?>(null) }
 
     var extraRules by remember(key) { mutableStateOf(listOf<String>()) }
     val allRules = (tax.filter { it.type == "rule" }.map { it.label } + (trade?.disciplineRules?.map { it.label } ?: emptyList()) + extraRules).distinct()
@@ -315,24 +343,14 @@ fun NoteEditor(vm: AppViewModel, target: NoteTarget) {
         uploading += uris.size
         uris.forEach { uri ->
             scope.launch {
-                runCatching { vm.api.uploadMedia(trade?.id, compressImage(ctx, uri, crop = true), "image/webp") }
+                runCatching { vm.api.uploadMedia(trade?.id, compressImage(ctx, uri, crop = false), "image/webp") }
                     .onSuccess { p -> shots = (shots + p).distinct() }.onFailure { vm.showToast(it.message ?: tr("Хатогӣ")) }
                 uploading -= 1
             }
         }
     }
 
-    val replacer = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        val old = replacing; replacing = null
-        if (uri == null || old == null) return@rememberLauncherForActivityResult
-        uploading += 1
-        scope.launch {
-            runCatching { vm.api.uploadMedia(trade?.id, compressImage(ctx, uri, crop = true), "image/webp") }
-                .onSuccess { p -> shots = shots.map { if (it == old) p else it } }.onFailure { vm.showToast(it.message ?: tr("Хатогӣ")) }
-            uploading -= 1
-        }
-    }
-
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().gridPaper().windowInsetsPadding(WindowInsets.statusBars).imePadding()) {
         // Top bar
         Row(Modifier.fillMaxWidth().height(52.dp).background(C.Canvas.copy(alpha = 0.92f)).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -356,10 +374,6 @@ fun NoteEditor(vm: AppViewModel, target: NoteTarget) {
             }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 40.dp)) {
-            // ---- 1. Screenshots
-            ShotsBlock(vm, shots, trade?.let { vm.autoShots[it.id] }, uploading, editable, onAdd = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, onRemove = { p -> shots = shots - p },
-                onReplace = { p -> replacing = p; replacer.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
-
             // ---- 2. Trade summary
             trade?.let { t -> TradeSummary(t, vm.instrument(t.pair)?.decimals ?: 2) }
 
@@ -397,13 +411,17 @@ fun NoteEditor(vm: AppViewModel, target: NoteTarget) {
                         if (editable) AddPill { addRule = true }
                     }
                 }
-                // ---- 6. Text on the squared paper
-                Section(tr("Мысли")) {
-                    BasicTextField(body, { body = it.take(20000) }, enabled = editable, textStyle = T.sans(15, color = C.TextPrimary).copy(lineHeight = 22.sp), cursorBrush = SolidColor(C.Emerald), modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp),
-                        decorationBox = { inner -> Box { if (body.isEmpty()) Text(tr("Причина входа, структура рынка, что чувствовал, вывод…"), style = T.sans(15, color = C.TextMuted).copy(lineHeight = 22.sp)); inner() } })
-                }
             }
+            // ---- 6. The page: numbered pictures on top, then the text (solid sheet; squared paper continues below)
+            NoteSheet(vm, shots, trade?.let { vm.autoShots[it.id] }, uploading, editable, body, { body = it.take(20000) }) { p -> shots = shots - p }
+            Spacer(Modifier.height(90.dp))
         }
+    }
+    // Round picture button, bottom-right
+    if (editable) Box(Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.navigationBars).imePadding().padding(18.dp).size(54.dp).clip(CircleShape).background(C.Elevated).border(1.dp, C.Emerald.copy(alpha = 0.5f), CircleShape)
+        .clickable { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, contentAlignment = Alignment.Center) {
+        if (uploading > 0) Spinner(18.dp) else Icon(Ic.ImagePlus, tr("Добавить фото"), tint = C.Emerald, modifier = Modifier.size(22.dp))
+    }
     }
     if (addMood) AddMoodSheet(onDismiss = { addMood = false }) { label, key2 ->
         addMood = false
@@ -469,62 +487,6 @@ private fun SumBox(label: String, v1: String, v2: String?, modifier: Modifier, c
             Text(v1, style = T.mono(13, FontWeight.Medium, c1))
             v2?.let { Text(" $it", style = T.mono(11, color = c2), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
-    }
-}
-
-/** 16:9 → swipeable full-width strip; 9:16 → row of tall tiles beneath it */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun ShotsBlock(vm: AppViewModel, shots: List<String>, autoDone: Int?, uploading: Int, editable: Boolean, onAdd: () -> Unit, onRemove: (String) -> Unit, onReplace: (String) -> Unit) {
-    val urls by signedUrls(vm, shots)
-    val portrait = remember { mutableStateMapOf<String, Boolean>() }
-    val land = shots.filter { portrait[it] != true }
-    val port = shots.filter { portrait[it] == true }
-    Column(Modifier.fillMaxWidth().animateContentSize()) {
-        val pending = (autoDone?.let { 4 - it } ?: 0).coerceAtLeast(0) + uploading
-        if (land.isNotEmpty() || pending > 0) {
-            val st = rememberLazyListState()
-            LazyRow(Modifier.fillMaxWidth().padding(top = 12.dp), state = st, flingBehavior = rememberSnapFlingBehavior(st), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(land, key = { it }) { s ->
-                    Box(Modifier.fillParentMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(R2.Card)).background(C.Surface).border(1.dp, C.Hairline, RoundedCornerShape(R2.Card))) {
-                        AsyncImage(urls[s] ?: localOrNull(s), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clickable { (urls[s] ?: localOrNull(s))?.let { vm.lightbox = it } },
-                            onSuccess = { r -> val d = r.result.image; if (d.height > d.width) portrait[s] = true })
-                        if (editable) Row(Modifier.align(Alignment.TopEnd)) { ReplaceDot { onReplace(s) }; RemoveDot(Modifier) { onRemove(s) } }
-                    }
-                }
-                items(pending) {
-                    Box(Modifier.fillParentMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(R2.Card)).background(C.Surface).border(1.dp, C.Hairline, RoundedCornerShape(R2.Card)), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Spinner(18.dp)
-                            Text(if (autoDone != null) tr("Создаю скриншоты {n}/4", "n" to autoDone) else tr("Загрузка…"), style = T.sans(11, color = C.TextSecondary), modifier = Modifier.padding(top = 8.dp))
-                        }
-                    }
-                }
-            }
-            if (land.size + pending > 1) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center) {
-                repeat(land.size + pending) { i -> Box(Modifier.padding(horizontal = 2.dp).size(if (i == st.firstVisibleItemIndex) 14.dp else 5.dp, 5.dp).clip(RoundedCornerShape(50)).background(if (i == st.firstVisibleItemIndex) C.Emerald else C.Active)) }
-            }
-        }
-        if (port.isNotEmpty()) LazyRow(Modifier.fillMaxWidth().padding(top = 10.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(port, key = { "p$it" }) { s ->
-                Box(Modifier.height(170.dp).aspectRatio(9f / 16f).clip(RoundedCornerShape(R2.Card)).background(C.Surface).border(1.dp, C.Hairline, RoundedCornerShape(R2.Card))) {
-                    AsyncImage(urls[s] ?: localOrNull(s), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clickable { (urls[s] ?: localOrNull(s))?.let { vm.lightbox = it } })
-                    if (editable) Row(Modifier.align(Alignment.TopEnd)) { ReplaceDot { onReplace(s) }; RemoveDot(Modifier) { onRemove(s) } }
-                }
-            }
-        }
-        if (editable) Row(Modifier.padding(start = 16.dp, top = 10.dp).clip(RoundedCornerShape(50)).border(1.dp, C.Hairline, RoundedCornerShape(50)).background(C.Surface).clickable(onClick = onAdd).padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Ic.ImagePlus, null, tint = C.Emerald, modifier = Modifier.size(14.dp))
-            Text(tr("Скриншот"), style = T.sans(12, color = C.TextSecondary), modifier = Modifier.padding(start = 6.dp))
-            Text("  16:9 · 9:16", style = T.mono(9, color = C.TextMuted))
-        }
-    }
-}
-
-@Composable
-private fun ReplaceDot(onClick: () -> Unit) {
-    Box(Modifier.padding(top = 8.dp).size(24.dp).clip(CircleShape).background(C.Canvas.copy(alpha = 0.78f)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(Ic.RotateCcw, tr("Заменить"), tint = C.TextPrimary, modifier = Modifier.size(12.dp))
     }
 }
 
@@ -600,3 +562,92 @@ private fun SheetButton(text: String, enabled: Boolean, onClick: () -> Unit) {
     }
 }
 
+
+/**
+ * The note page (solid sheet, no grid): numbered pictures on top — previews are cropped to 16:9 / 9:16,
+ * a tap opens the full picture — then the text. «[1]» in the text shows that picture as a tiny square
+ * right in the line; a blank line between paragraphs becomes a fine divider. Tap the text to edit.
+ */
+@Composable
+private fun NoteSheet(vm: AppViewModel, shots: List<String>, autoDone: Int?, uploading: Int, editable: Boolean, body: String, onBody: (String) -> Unit, onRemove: (String) -> Unit) {
+    val urls by signedUrls(vm, shots)
+    val portrait = remember { mutableStateMapOf<String, Boolean>() }
+    var editing by remember { mutableStateOf(false) }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(editing) { if (editing) runCatching { focus.requestFocus() } }
+    Column(Modifier.padding(top = 18.dp).fillMaxWidth().background(C.Canvas).border(1.dp, C.Hairline).padding(vertical = 16.dp)) {
+        val pending = (autoDone?.let { 4 - it } ?: 0).coerceAtLeast(0) + uploading
+        if (shots.isNotEmpty() || pending > 0) {
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(shots.size, key = { shots[it] }) { i ->
+                    val s = shots[i]
+                    val url = urls[s] ?: localOrNull(s)
+                    Column(horizontalAlignment = Alignment.End) {
+                        Box(Modifier.height(104.dp).aspectRatio(if (portrait[s] == true) 9f / 16f else 16f / 9f).clip(RoundedCornerShape(R2.Ctl)).background(C.Surface).border(1.dp, C.Hairline, RoundedCornerShape(R2.Ctl))) {
+                            AsyncImage(url, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clickable { url?.let { vm.lightbox = it } },
+                                onSuccess = { r -> val d = r.result.image; portrait[s] = d.height > d.width })
+                            if (editable) RemoveDot(Modifier.align(Alignment.TopEnd)) { onRemove(s) }
+                        }
+                        Text("${i + 1}", style = T.mono(10, color = C.TextMuted), modifier = Modifier.padding(top = 3.dp, end = 2.dp))
+                    }
+                }
+                items(pending) {
+                    Box(Modifier.height(104.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(R2.Ctl)).background(C.Surface).border(1.dp, C.Hairline, RoundedCornerShape(R2.Ctl)), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Spinner(16.dp)
+                            Text(if (autoDone != null) tr("Создаю скриншоты {n}/4", "n" to autoDone) else tr("Загрузка…"), style = T.sans(10, color = C.TextSecondary), modifier = Modifier.padding(top = 6.dp))
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+        }
+        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 200.dp)) {
+            if (editing && editable) BasicTextField(body, onBody, textStyle = T.sans(15, color = C.TextPrimary).copy(lineHeight = 23.sp), cursorBrush = SolidColor(C.Emerald),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp).focusRequester(focus).onFocusChanged { if (!it.isFocused && editing) editing = false },
+                decorationBox = { inner -> Box { if (body.isEmpty()) Text(tr("Причина входа, структура рынка, что чувствовал, вывод…") + "  [1]", style = T.sans(15, color = C.TextMuted).copy(lineHeight = 23.sp)); inner() } })
+            else Column(Modifier.fillMaxWidth().heightIn(min = 200.dp).then(if (editable) Modifier.clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { editing = true } else Modifier)) {
+                if (body.isBlank()) Text(tr("Причина входа, структура рынка, что чувствовал, вывод…"), style = T.sans(15, color = C.TextMuted).copy(lineHeight = 23.sp))
+                val paragraphs = body.trim().split(Regex("\\n\\s*\\n")).filter { it.isNotBlank() }
+                paragraphs.forEachIndexed { pi, para ->
+                    if (pi > 0) ParagraphDivider()
+                    RichParagraph(para, shots.map { urls[it] ?: localOrNull(it) })
+                }
+            }
+        }
+    }
+}
+
+/** Fine centred divider between paragraphs */
+@Composable
+private fun ParagraphDivider() {
+    Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth(0.5f).height(1.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent, C.Active, Color.Transparent))))
+        Box(Modifier.size(4.dp).clip(CircleShape).background(C.Active))
+    }
+}
+
+/** A paragraph where «[n]» becomes a tiny square thumbnail of picture n */
+@Composable
+private fun RichParagraph(text: String, urls: List<String?>) {
+    val re = Regex("\\[(\\d{1,2})]")
+    val inline = mutableMapOf<String, androidx.compose.foundation.text.InlineTextContent>()
+    val annotated = androidx.compose.ui.text.buildAnnotatedString {
+        var last = 0
+        re.findAll(text).forEach { m ->
+            append(text.substring(last, m.range.first))
+            val n = m.groupValues[1].toInt()
+            val url = urls.getOrNull(n - 1)
+            if (url != null) {
+                val id = "img$n"
+                appendInlineContent(id, "[$n]")
+                inline[id] = androidx.compose.foundation.text.InlineTextContent(androidx.compose.ui.text.Placeholder(20.sp, 20.sp, androidx.compose.ui.text.PlaceholderVerticalAlign.TextCenter)) {
+                    AsyncImage(url, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(3.dp)).border(1.dp, C.Hairline, RoundedCornerShape(3.dp)))
+                }
+            } else append(m.value)
+            last = m.range.last + 1
+        }
+        append(text.substring(last))
+    }
+    Text(annotated, inlineContent = inline, style = T.sans(15, color = C.TextPrimary).copy(lineHeight = 23.sp))
+}

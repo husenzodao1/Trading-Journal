@@ -86,8 +86,8 @@ class JournalRepository @Inject constructor(private val api: ApiClient, private 
     suspend fun saveProfile(body: JsonObject) { profile.value = api.patchProfile(body) }
 
     /** Шамъҳо: сервер → кэши Room; ҳангоми офлайн аз кэш */
-    suspend fun candles(symbol: String, tf: String, from: Long?, to: Long?): CandlesDto = try {
-        api.candles(symbol, tf, from, to).also { r ->
+    suspend fun candles(symbol: String, tf: String, from: Long?, to: Long?, limit: Int = 1500): CandlesDto = try {
+        api.candles(symbol, tf, from, to, limit).also { r ->
             if (r.candles.isNotEmpty()) db.candles().put(r.candles.map { CandleRow(symbol, r.timeframe, it.time, it.open, it.high, it.low, it.close, it.volume) })
         }
     } catch (e: IOException) {

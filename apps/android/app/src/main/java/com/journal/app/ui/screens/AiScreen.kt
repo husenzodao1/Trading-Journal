@@ -155,7 +155,7 @@ fun AiScreen(vm: AppViewModel) {
                 ai.loadingConv && ai.msgs.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Spinner(20.dp) }
                 ai.msgs.isEmpty() -> Column(Modifier.weight(1f).fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     // The sign-in screen's living market, smaller and dimmed, above the greeting
-                    Box(Modifier.fillMaxWidth(0.82f).height(96.dp)) { MarketScene(Modifier.fillMaxSize(), liveAt = 0.86f, slots = 30, top = 0.06f, bottom = 0.94f, vignette = false, dim = 0.42f) }
+                    Box(Modifier.fillMaxWidth(0.86f).height(132.dp)) { MarketScene(Modifier.fillMaxSize(), liveAt = 0.86f, slots = 34, top = 0.02f, bottom = 0.98f, vignette = false, dim = 0.30f) }
                     WaveText(tr("Хуш омадед. Таҳлили савдоро оғоз кунед."), Modifier.padding(top = 22.dp))
                 }
                 else -> LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
@@ -208,11 +208,16 @@ private fun HistoryDrawer(vm: AppViewModel, q: String, onQ: (String) -> Unit, on
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             if (f.isEmpty()) item { Text(tr("Чат ёфт нашуд"), style = T.sans(12, color = C.TextMuted), modifier = Modifier.padding(24.dp)) }
             f.forEach { (day, items) ->
-                item(key = "h$day") { DateHeader(Fmt.dateHeader(items.first().updatedAt, vm.tz), false) }
-                items(items, key = { it.id }) { c -> SwipeRow(onDelete = { ai.remove(c.id) }) { ConvRow(c, c.id == ai.active) { onOpen(c.id) } } }
+                item(key = "h$day") {
+                    // Today / Yesterday / date — like the trades menu
+                    val today = Fmt.todayIso(vm.tz); val yest = java.time.LocalDate.parse(today).minusDays(1).toString()
+                    val label = when (day) { today -> tr("Сегодня"); yest -> tr("Вчера"); else -> Fmt.dateHeader(items.first().updatedAt, vm.tz) }
+                    DateHeader(label.uppercase(), day == today)
+                }
+                items(items, key = { it.id }) { c -> SwipeRow(onDelete = { ai.remove(c.id) }) { ConvRow(c, c.id == ai.active, vm.tz) { onOpen(c.id) } } }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(12.dp).surface(R2.Ctl, C.Canvas).padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(R2.Ctl)).background(C.Canvas).padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Ic.Search, null, tint = C.TextMuted, modifier = Modifier.size(14.dp))
             Box(Modifier.weight(1f).padding(start = 8.dp)) {
                 if (q.isEmpty()) Text(tr("Ҷустуҷӯ дар таърих..."), style = T.sans(12, color = C.TextMuted))
@@ -224,13 +229,19 @@ private fun HistoryDrawer(vm: AppViewModel, q: String, onQ: (String) -> Unit, on
 }
 
 @Composable
-private fun ConvRow(c: ConversationDto, active: Boolean, onClick: () -> Unit) {
+private fun ConvRow(c: ConversationDto, active: Boolean, tz: String, onClick: () -> Unit) {
     val strong = active || c.unread
-    Row(Modifier.fillMaxWidth().background(if (active) C.Elevated else C.Surface).clickable(onClick = onClick).hairlineBottom().padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(c.title, style = T.sans(12, if (strong) FontWeight.Medium else FontWeight.Normal, if (strong) C.TextPrimary else C.TextSecondary), modifier = Modifier.weight(1f), maxLines = 1)
-        when {
-            c.status == "generating" || c.status == "stopping" -> Box(Modifier.padding(start = 8.dp)) { PulseDot(C.TextSecondary) }
-            c.unread -> Box(Modifier.padding(start = 8.dp).size(7.dp).clip(CircleShape).background(C.Emerald))
+    Box(Modifier.fillMaxWidth().background(if (active) C.Elevated.copy(alpha = 0.75f) else C.Surface).clickable(onClick = onClick).hairlineBottom()) {
+        if (active) Box(Modifier.width(2.dp).height(54.dp).background(C.Emerald))
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(c.title, style = T.sans(13, if (strong) FontWeight.Medium else FontWeight.Normal, if (strong) C.TextPrimary else C.TextSecondary), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(Fmt.time(c.updatedAt, tz), style = T.mono(10, color = C.TextMuted), modifier = Modifier.padding(top = 3.dp))
+            }
+            when {
+                c.status == "generating" || c.status == "stopping" -> Box(Modifier.padding(start = 8.dp)) { PulseDot(C.TextSecondary) }
+                c.unread -> Box(Modifier.padding(start = 8.dp).size(7.dp).clip(CircleShape).background(C.Emerald))
+            }
         }
     }
 }

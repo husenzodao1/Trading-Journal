@@ -132,6 +132,24 @@ private fun Shell(vm: AppViewModel) {
     }
     if (vm.newTradeOpen) NewTradeDialog(vm)
     vm.noteEditor?.let { target -> NoteEditor(vm, target) }
+    vm.tradeToDelete?.let { (t, cancel) ->
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        var busy by remember { mutableStateOf(false) }
+        BottomSheet({ cancel(); vm.tradeToDelete = null }) {
+            Text(tr("Удалить сделку?"), style = T.sans(15, FontWeight.SemiBold))
+            Text("${t.pair} ${t.direction} · ${Fmt.dateShort(t.openedAt, vm.tz)} ${Fmt.time(t.openedAt, vm.tz)}" + if (t.status == "CLOSED") " · ${Fmt.money(t.pnl, true)}" else "", style = T.mono(12, color = C.TextSecondary))
+            Text(tr("Сделка, её заметка и скриншоты будут удалены без возможности восстановления."), style = T.sans(12, color = C.TextMuted))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.weight(1f).clip(RoundedCornerShape(R2.Ctl)).border(1.dp, C.Hairline, RoundedCornerShape(R2.Ctl)).clickable { cancel(); vm.tradeToDelete = null }.padding(vertical = 12.dp), contentAlignment = Alignment.Center) { Text(tr("Отмена"), style = T.sans(13, color = C.TextSecondary)) }
+                Box(Modifier.weight(1f).clip(RoundedCornerShape(R2.Ctl)).background(C.Danger).clickable(enabled = !busy) {
+                    busy = true
+                    scope.launch { val ok = vm.deleteTrade(t.id); if (!ok) cancel(); busy = false; vm.tradeToDelete = null }
+                }.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                    if (busy) com.journal.app.ui.components.Spinner(14.dp, C.TextPrimary, 1.6.dp) else Text(tr("Удалить"), style = T.sans(13, FontWeight.SemiBold, C.TextPrimary))
+                }
+            }
+        }
+    }
     if (vm.settingsOpen) SettingsDialog(vm)
     vm.lightbox?.let { src ->
         Box(Modifier.fillMaxSize().background(C.Canvas.copy(alpha = 0.95f)).tap { vm.lightbox = null }.padding(16.dp), contentAlignment = Alignment.Center) {
@@ -153,17 +171,15 @@ private fun Header(vm: AppViewModel) {
         // Current balance — exactly in the centre of the header
         Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
             // Minimal green wallet mark next to the balance
-            Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(C.Emerald.copy(alpha = 0.08f)).border(1.dp, C.Emerald.copy(alpha = 0.35f), RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
-                Icon(Ic.Wallet, null, tint = C.Emerald, modifier = Modifier.size(16.dp))
-            }
-            Column(Modifier.padding(start = 9.dp)) {
-                com.journal.app.ui.components.CountUpText(balance, { Fmt.money(it) }, T.mono(16, FontWeight.SemiBold), key = balance)
-                Text(if (live > 0) tr("Баланс · открыто {n}", "n" to live) else tr("Баланс"), style = T.sans(9, color = C.TextMuted))
-            }
+            Icon(Ic.Wallet, tr("Баланс"), tint = C.Emerald, modifier = Modifier.size(18.dp))
+            com.journal.app.ui.components.CountUpText(balance, { Fmt.money(it) }, T.mono(16, FontWeight.SemiBold), key = balance, modifier = Modifier.padding(start = 8.dp))
+            if (live > 0) Text("  · $live", style = T.mono(10, color = C.Amber))
         }
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
-            IconBtn(Ic.Settings, tr("Танзимот")) { vm.settingsOpen = true }
-            Spacer(Modifier.width(10.dp))
+            // Settings appear only while the side menu is open (keeps the header clean)
+            androidx.compose.animation.AnimatedVisibility(vm.drawerOpen, enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.7f), exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.7f)) {
+                Row { IconBtn(Ic.Settings, tr("Танзимот")) { vm.drawerOpen = false; vm.settingsOpen = true }; Spacer(Modifier.width(10.dp)) }
+            }
             Box(Modifier.size(32.dp).clip(RoundedCornerShape(R2.Ctl)).background(C.Emerald).clickable { vm.newTradeOpen = true }, contentAlignment = Alignment.Center) {
                 Icon(Ic.PlusBold, tr("Сабти нав"), tint = C.Canvas, modifier = Modifier.size(16.dp))
             }
@@ -173,7 +189,7 @@ private fun Header(vm: AppViewModel) {
 
 @Composable
 private fun BottomNav(vm: AppViewModel) {
-    val items = listOf(Screen.Journal to Ic.CandlestickChart, Screen.Dashboard to Ic.BarChart2, Screen.Notes to Ic.Notebook, Screen.Calendar to Ic.Calendar, Screen.Ai to Ic.Sparkles)
+    val items = listOf(Screen.Journal to Ic.CandlestickChart, Screen.Dashboard to Ic.BarChart2, Screen.Notes to Ic.NoteCandle, Screen.Calendar to Ic.Calendar, Screen.Ai to Ic.Sparkles)
     val labels = mapOf(Screen.Journal to tr("График"), Screen.Dashboard to tr("Дашборд"), Screen.Calendar to tr("Тақвим"), Screen.Notes to tr("Заметки"), Screen.Ai to "AI")
     BoxWithConstraints(Modifier.fillMaxWidth().background(C.Canvas).windowInsetsPadding(WindowInsets.navigationBars)) {
         val cell = maxWidth / items.size
@@ -237,7 +253,7 @@ fun TradesDrawer(vm: AppViewModel) {
         } else LazyColumn(Modifier.fillMaxSize()) {
             groups.forEach { (day, items) ->
                 item(key = "h$day") { DateHeader(Fmt.dateHeader(items.first().openedAt, tz), day == today) }
-                items(items, key = { it.id }) { t -> TradeRow(t, t.id == vm.selectedId, dec, tz, !vm.isEditable(t)) { vm.select(t.id) } }
+                items(items, key = { it.id }) { t -> SwipeRow(onDelete = { cancel -> vm.tradeToDelete = t to cancel }) { TradeRow(t, t.id == vm.selectedId, dec, tz, !vm.isEditable(t)) { vm.select(t.id) } } }
             }
             if (arch.isNotEmpty()) {
                 item(key = "arch") {

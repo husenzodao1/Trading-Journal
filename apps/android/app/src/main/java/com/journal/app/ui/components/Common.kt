@@ -230,7 +230,7 @@ fun PulseDot(color: Color = C.TextSecondary, size: Dp = 7.dp) {
 /** Search input with the magnifier inside the placeholder area (same style everywhere) */
 @Composable
 fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
-    Row(modifier.clip(RoundedCornerShape(R2.Ctl)).background(C.Canvas).border(1.dp, C.Hairline, RoundedCornerShape(R2.Ctl)).padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.clip(RoundedCornerShape(R2.Ctl)).background(C.Canvas).padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Ic.Search, null, tint = C.TextMuted, modifier = Modifier.size(14.dp))
         Box(Modifier.weight(1f).padding(start = 8.dp)) {
             if (value.isEmpty()) Text(placeholder, style = T.sans(12, color = C.TextMuted), maxLines = 1)

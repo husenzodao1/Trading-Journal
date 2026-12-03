@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Нишонаи ҳамвор: шамъҳо дар заминаи #0D0F13 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
     <path android:fillColor="#0D0F13" android:pathData="M0,0h108v108h-108z" />
-    <path android:fillColor="#3ECF8E" android:pathData="M38,34h2v8h4v24h-4v8h-2v-8h-4v-24h4z" />
-    <path android:fillColor="#E05A5A" android:pathData="M53,28h2v10h4v20h-4v12h-2v-12h-4v-20h4z" />
-    <path android:fillColor="#3ECF8E" android:pathData="M68,40h2v6h4v22h-4v8h-2v-8h-4v-22h4z" />
+    <!-- orbit / meridians -->
+    <path android:strokeColor="#3ECF8E" android:strokeAlpha="0.35" android:strokeWidth="1.6" android:fillColor="#00000000" android:pathData="M54,25a29,29 0,1 1,0 58a29,29 0,1 1,0 -58z" />
+    <path android:strokeColor="#3ECF8E" android:strokeAlpha="0.22" android:strokeWidth="1.4" android:fillColor="#00000000" android:pathData="M54,25c-11,7 -15,18 -15,29s4,22 15,29" />
+    <path android:strokeColor="#3ECF8E" android:strokeAlpha="0.22" android:strokeWidth="1.4" android:fillColor="#00000000" android:pathData="M54,25c11,7 15,18 15,29s-4,22 -15,29" />
+    <!-- candles (wick + body), rising left → right -->
+    <path android:fillColor="#7E8594" android:pathData="M41.2,52h1.6v5h2.7v12h-2.7v5h-1.6v-5h-2.7v-12h2.7z" />
+    <path android:fillColor="#E05A5A" android:pathData="M53.2,40h1.6v6h2.7v13h-2.7v6h-1.6v-6h-2.7v-13h2.7z" />
+    <path android:fillColor="#3ECF8E" android:pathData="M65.2,33h1.6v5h2.7v18h-2.7v6h-1.6v-6h-2.7v-18h2.7z" />
 </vector>

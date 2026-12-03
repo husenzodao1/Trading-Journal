@@ -320,7 +320,10 @@ fun CalendarScreen(vm: AppViewModel) {
             IconBtn(Ic.ChevronLeft, tr("Моҳи пешина"), size = 16.dp) { ym = ym.minusMonths(1) }
             Text("${Fmt.MONTHS[ym.monthValue - 1]} ${ym.year}", style = T.sans(16, FontWeight.SemiBold), modifier = Modifier.width(130.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             IconBtn(Ic.ChevronRight, tr("Моҳи оянда"), size = 16.dp) { ym = ym.plusMonths(1) }
-            Text(vm.activePair, style = T.mono(11, color = C.Emerald), modifier = Modifier.padding(start = 6.dp).surface(R2.Pill).padding(horizontal = 7.dp, vertical = 2.dp))
+            Spacer(Modifier.weight(1f))
+            // Pair without a box; the list holds only pairs that have trades
+            val pairs = (trades.map { it.pair }.distinct().sorted() + vm.activePair).distinct()
+            com.journal.app.ui.components.InAppSelect(vm.activePair, pairs.map { it to it }, { p -> vm.instrument(p)?.let { vm.setPair(it) } }, textColor = C.TextPrimary, bare = true, alignEnd = true)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             KpiCard(tr("Натиҷаи моҳ"), monthPnl, { Fmt.money(it, true) }, if (monthPnl >= 0) C.Emerald else C.Danger, " ", ym)

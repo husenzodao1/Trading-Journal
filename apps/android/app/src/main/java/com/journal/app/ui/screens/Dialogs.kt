@@ -5,6 +5,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -66,6 +69,7 @@ import com.journal.app.ui.components.Spinner
 import androidx.compose.ui.platform.LocalContext
 import java.time.ZonedDateTime
 
+private val FIELD_H = 38.dp
 private val LEVERAGES = listOf(1, 2, 5, 10, 20, 25, 50, 100, 200, 300, 500, 1000, 2000)
 private fun num(s: String) = s.replace(',', '.').trim().toDoubleOrNull()
 
@@ -127,9 +131,9 @@ fun NewTradeDialog(vm: AppViewModel) {
                 Column(Modifier.weight(1f)) { Label("Take-Profit"); Field(tp, { tp = it }, Modifier.fillMaxWidth()) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(Modifier.weight(1f)) { Label(if (inst?.assetClass == "stock") tr("Саҳмия") else tr("Ҳаҷм (Лот)")); Field(lot, { lot = it }, Modifier.fillMaxWidth()) }
-                Column(Modifier.weight(1f)) { Label(tr("Плечо")); InAppSelect(lev, LEVERAGES.map { it to "1:$it" }, { lev = it }, fill = true) }
-                if (!limit) Column(Modifier.weight(1f)) { Label(tr("Соат")); Field(time, { v -> val d = v.filter(Char::isDigit).take(4); time = if (d.length > 2) d.take(2) + ":" + d.drop(2) else d }, Modifier.fillMaxWidth(), placeholder = tr("ЧЧ:ДД")) }
+                Column(Modifier.weight(1f)) { Label(if (inst?.assetClass == "stock") tr("Саҳмия") else tr("Ҳаҷм (Лот)")); Field(lot, { lot = it }, Modifier.fillMaxWidth().height(FIELD_H)) }
+                Column(Modifier.weight(1f)) { Label(tr("Плечо")); InAppSelect(lev, LEVERAGES.map { it to "1:$it" }, { lev = it }, fill = true, modifier = Modifier.height(FIELD_H)) }
+                if (!limit) Column(Modifier.weight(1f)) { Label(tr("Соат")); Field(time, { v -> val d = v.filter(Char::isDigit).take(4); time = if (d.length > 2) d.take(2) + ":" + d.drop(2) else d }, Modifier.fillMaxWidth().height(FIELD_H), placeholder = tr("ЧЧ:ДД")) }
             }
             Row(Modifier.fillMaxWidth().surface(R2.Ctl, C.Canvas).padding(horizontal = 12.dp, vertical = 10.dp)) {
                 Column(Modifier.weight(1f)) { Text(tr("Маржа"), style = T.sans(10, color = C.TextSecondary)); Text(Fmt.money(margin), style = T.mono(11, FontWeight.Medium)) }
@@ -180,8 +184,8 @@ fun SettingsDialog(vm: AppViewModel) {
         Column(Modifier.heightIn(max = 620.dp).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Column { Label(tr("Баланси аввалия ($)")); Field(bal, { bal = it }, Modifier.fillMaxWidth()) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(Modifier.weight(1f)) { Label(tr("Лимити рӯзона (%)")); Field(limit, { limit = it }, Modifier.fillMaxWidth()) }
-                Column(Modifier.weight(1f)) { Label(tr("Плечои пешфарз")); InAppSelect(lev, LEVERAGES.map { it to "1:$it" }, { lev = it }, fill = true) }
+                Column(Modifier.weight(1f)) { Label(tr("Лимити рӯзона (%)")); Field(limit, { limit = it }, Modifier.fillMaxWidth().height(FIELD_H)) }
+                Column(Modifier.weight(1f)) { Label(tr("Плечои пешфарз")); InAppSelect(lev, LEVERAGES.map { it to "1:$it" }, { lev = it }, fill = true, modifier = Modifier.height(FIELD_H)) }
             }
             var saving by remember { mutableStateOf(false) }
             PrimaryButton(tr("Захира кардан"), Modifier.fillMaxWidth(), busy = saving) {
@@ -192,34 +196,6 @@ fun SettingsDialog(vm: AppViewModel) {
                     runCatching { vm.journal.saveProfile(buildJsonObject { put("manual_balance", JsonPrimitive(b)); put("daily_loss_limit_pct", JsonPrimitive(l)); put("default_leverage", JsonPrimitive(lev)) }) }
                         .onSuccess { vm.showToast(tr("Захира шуд")); vm.settingsOpen = false }.onFailure { vm.showToast(it.message ?: tr("Хатогӣ")) }
                     saving = false
-                }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(tr("Синхронизатсияи MT5 (ихтиёрӣ)"), style = T.sans(11, color = C.TextSecondary))
-                if (key != null) Row(Modifier.fillMaxWidth().surface(R2.Ctl, C.Canvas, C.Emerald.copy(alpha = 0.4f)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(key!!, style = T.mono(11, color = C.Emerald), modifier = Modifier.weight(1f), maxLines = 1)
-                    Text(tr("Нусха"), style = T.sans(11, color = C.TextSecondary), modifier = Modifier.clickable { clip.setText(AnnotatedString(key!!)); vm.showToast(tr("Нусха гирифта шуд")) }.padding(start = 8.dp))
-                } else GhostButton(if (profile?.hasSyncKey == true) tr("Калиди навро сохтан") else tr("Сохтани калид"), Modifier.fillMaxWidth(), Ic.KeyRound) {
-                    scope.launch { runCatching { vm.api.newSyncKey() }.onSuccess { key = it }.onFailure { vm.showToast(tr("Калид сохта нашуд")) } }
-                }
-            }
-            // Ҳолати база ва архиви телефон
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val st = status
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(tr("Ҷои база"), style = T.sans(11, color = C.TextSecondary), modifier = Modifier.weight(1f))
-                    if (st != null) Text("${Fmt.pct(st.ratio * 100)}  ${st.dbBytes / 1048576}MB / ${st.limitBytes / 1048576}MB", style = T.mono(11, color = when (st.level) { "hard" -> C.Danger; "soft" -> C.Amber; else -> C.TextSecondary }))
-                }
-                if (st != null) ThinBar(st.ratio.toFloat(), when (st.level) { "hard" -> C.Danger; "soft" -> C.Amber; else -> C.Emerald })
-                Text(
-                    when (st?.level) { "hard" -> tr("База қариб пур аст: савдоҳои хеле кӯҳна бо чарт ва скриншот ба ин телефон интиқол меёбанд."); "soft" -> tr("База ба пуршавӣ наздик аст: кэши кӯҳна худкор тоза мешавад."); null -> tr("Ҳолати база маълум нест (офлайн)."); else -> tr("Ҷой кофист. Ҳама маълумот дар абр нигоҳ дошта мешавад.") } +
-                        if (archivedCount > 0) " " + tr("Дар телефон: {n} савдо.", "n" to archivedCount) else "",
-                    style = T.sans(10, color = C.TextMuted),
-                )
-                if (st?.level == "hard") GhostButton(if (archiving) tr("Интиқол…") else tr("Ҳозир ба телефон интиқол додан"), Modifier.fillMaxWidth(), Ic.Smartphone) {
-                    if (archiving) return@GhostButton
-                    archiving = true
-                    scope.launch { val n = runCatching { vm.archive.runIfNeeded() }.getOrDefault(0); vm.showToast(tr("Ба телефон интиқол ёфт: {n}", "n" to n)); status = vm.archive.status(); archiving = false }
                 }
             }
             // Забони интерфейс (бе бақайдгирӣ — барнома танҳо барои соҳиб)
@@ -237,11 +213,32 @@ fun SettingsDialog(vm: AppViewModel) {
                     }
                 }
             }
-            vm.api.auth.email?.let { mail ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(mail, style = T.mono(11, color = C.TextSecondary), modifier = Modifier.weight(1f), maxLines = 1)
-                    GhostButton(tr("Выйти"), icon = Ic.LogOut, tint = C.TextMuted) { vm.settingsOpen = false; vm.api.auth.signOut() }
+            // Danger zone: delete everything (two confirmations), then sign out at the very bottom
+            var wipeStep by remember { mutableStateOf(0) }
+            var wiping by remember { mutableStateOf(false) }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(C.Hairline))
+            when (wipeStep) {
+                0 -> Row(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(R2.Ctl)).border(1.dp, C.Danger.copy(alpha = 0.4f), RoundedCornerShape(R2.Ctl)).clickable { wipeStep = 1 }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Ic.Trash, null, tint = C.Danger, modifier = Modifier.size(14.dp)); Text("  " + tr("Удалить данные"), style = T.sans(13, FontWeight.Medium, C.Danger))
                 }
+                else -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(R2.Ctl)).background(C.Danger.copy(alpha = 0.07f)).border(1.dp, C.Danger.copy(alpha = 0.5f), RoundedCornerShape(R2.Ctl)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(if (wipeStep == 1) tr("Удалить все сделки, заметки, чаты и скриншоты?") else tr("Это необратимо. Точно удалить всё?"), style = T.sans(13, FontWeight.SemiBold, C.Danger))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(R2.Ctl)).border(1.dp, C.Hairline, RoundedCornerShape(R2.Ctl)).clickable { wipeStep = 0 }, contentAlignment = Alignment.Center) { Text(tr("Отмена"), style = T.sans(12, color = C.TextSecondary)) }
+                        Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(R2.Ctl)).background(C.Danger).clickable(enabled = !wiping) {
+                            if (wipeStep == 1) { wipeStep = 2; return@clickable }
+                            wiping = true
+                            scope.launch { if (vm.wipeAll()) { vm.settingsOpen = false }; wiping = false; wipeStep = 0 }
+                        }, contentAlignment = Alignment.Center) {
+                            if (wiping) Spinner(14.dp, C.TextPrimary, 1.6.dp) else Text(if (wipeStep == 1) tr("Продолжить") else tr("Удалить навсегда"), style = T.sans(12, FontWeight.SemiBold, C.TextPrimary))
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(R2.Ctl)).background(C.Canvas).border(1.dp, C.Hairline, RoundedCornerShape(R2.Ctl)).clickable { vm.settingsOpen = false; vm.api.auth.signOut() }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Ic.LogOut, null, tint = C.TextSecondary, modifier = Modifier.size(14.dp))
+                Text("  " + tr("Выйти"), style = T.sans(13, color = C.TextPrimary), modifier = Modifier.weight(1f))
+                vm.api.auth.email?.let { Text(it, style = T.mono(10, color = C.TextMuted), maxLines = 1) }
             }
         }
     }

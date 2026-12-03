@@ -69,7 +69,7 @@ fun <T> InAppSelect(value: T, options: List<Pair<T, String>>, onChange: (T) -> U
     Box(modifier) {
         Row(
             if (bare) Modifier.clip(RoundedCornerShape(R2.Ctl)).clickable { open = !open }.padding(horizontal = 6.dp, vertical = 6.dp)
-            else (if (fill) Modifier.fillMaxWidth() else Modifier).clip(RoundedCornerShape(R2.Ctl)).background(C.Canvas)
+            else (if (fill) Modifier.fillMaxWidth().fillMaxHeight() else Modifier).clip(RoundedCornerShape(R2.Ctl)).background(C.Canvas)
                 .border(1.dp, if (open) C.Active else C.Hairline, RoundedCornerShape(R2.Ctl)).clickable { open = !open }.padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
         ) {

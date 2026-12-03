@@ -71,11 +71,13 @@ fun LoginScreen(vm: AppViewModel) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
+    var legal by remember { mutableStateOf<LegalDoc?>(null) }
     val intro = remember { Animatable(0f) }
     LaunchedEffect(Unit) { intro.animateTo(1f, tween(1400)) }
 
     Box(Modifier.fillMaxSize().background(C.Canvas)) {
         MarketScene(Modifier.fillMaxSize().graphicsLayer { alpha = intro.value })
+        legal?.let { d -> LegalScreen(d) { legal = null }; return@Box }
         // Title
         Column(Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.statusBars).padding(top = 64.dp).graphicsLayer { alpha = intro.value; translationY = (1 - intro.value) * 24f }, horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.Bottom) {
@@ -103,24 +105,27 @@ fun LoginScreen(vm: AppViewModel) {
                 },
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
             ) {
-                if (busy) Spinner(18.dp, C.Canvas, 2.dp) else GoogleG(20.dp)
+                if (busy) Spinner(18.dp, C.Canvas, 2.dp)
+                else Box(Modifier.size(26.dp).clip(RoundedCornerShape(50)).background(Color.White), contentAlignment = Alignment.Center) {
+                    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.ic_google_g), null, modifier = Modifier.size(16.dp))
+                }
                 Spacer(Modifier.width(12.dp))
                 Text(tr("Войти через Google"), style = T.sans(15, FontWeight.SemiBold, C.Canvas))
             }
-            Text(tr("Только для владельца журнала"), style = T.sans(10, color = C.TextMuted), modifier = Modifier.padding(top = 12.dp))
+            // Consent line with links to the documents
+            val en = com.journal.app.i18n.I18n.lang == "en"
+            val link = androidx.compose.ui.text.SpanStyle(color = C.TextSecondary, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
+            val txt = androidx.compose.ui.text.buildAnnotatedString {
+                append(if (en) "By signing in you agree to the " else "Входя, вы соглашаетесь с ")
+                pushStringAnnotation("doc", "terms"); pushStyle(link); append(if (en) "Terms of Use" else "Условиями использования"); pop(); pop()
+                append(if (en) " and the " else " и ")
+                pushStringAnnotation("doc", "privacy"); pushStyle(link); append(if (en) "Privacy Policy" else "Политикой конфиденциальности"); pop(); pop()
+            }
+            @Suppress("DEPRECATION")
+            androidx.compose.foundation.text.ClickableText(txt, style = T.sans(11, color = C.TextMuted).copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center, lineHeight = 16.sp), modifier = Modifier.padding(top = 14.dp)) { off ->
+                txt.getStringAnnotations("doc", off, off).firstOrNull()?.let { legal = if (it.item == "terms") LegalDoc.Terms else LegalDoc.Privacy }
+            }
         }
-    }
-}
-
-/** Google «G» on a white disc (official colours) */
-@Composable
-private fun GoogleG(size: androidx.compose.ui.unit.Dp) {
-    Canvas(Modifier.size(size).clip(RoundedCornerShape(50)).background(Color.White).padding(size * 0.16f)) {
-        val s = this.size.minDimension; val st = s * 0.2f
-        val tl = Offset(st / 2, st / 2); val sz = Size(s - st, s - st)
-        fun arc(start: Float, sweep: Float, c: Long) = drawArc(Color(c), start, sweep, false, tl, sz, style = androidx.compose.ui.graphics.drawscope.Stroke(st))
-        arc(-40f, -80f, 0xFFEA4335); arc(-120f, -95f, 0xFFFBBC05); arc(145f, -100f, 0xFF34A853); arc(45f, -85f, 0xFF4285F4)
-        drawRect(Color(0xFF4285F4), Offset(s / 2, s / 2 - st / 2), Size(s / 2 - st / 2 + 1f, st))
     }
 }
 
@@ -197,9 +202,11 @@ internal fun MarketScene(modifier: Modifier, liveAt: Float = 0.74f, slots: Int =
             val col = if (up) C.Emerald else C.Danger
             val edge = (x / (size.width * 0.22f)).coerceIn(0f, 1f) // dissolve into the left edge
             val a = (0.2f + 0.8f * edge) * dim
-            drawLine(col.copy(alpha = a * 0.9f), Offset(x, y(b.h)), Offset(x, y(b.l)), max(1.2f, bw * 0.08f))
+            // Solid colour pre-blended with the background: the wick never shows through the body
+            val solid = androidx.compose.ui.graphics.lerp(C.Canvas, col, a.coerceIn(0f, 1f))
+            drawLine(solid, Offset(x, y(b.h)), Offset(x, y(b.l)), max(1.2f, bw * 0.08f))
             val t = y(max(b.o, b.c)); val bt = y(min(b.o, b.c))
-            drawRect(col.copy(alpha = a), Offset(x - bw * 0.3f, t), Size(bw * 0.6f, max(1.5f, bt - t)))
+            drawRect(solid, Offset(x - bw * 0.3f, t), Size(bw * 0.6f, max(1.5f, bt - t)))
         }
         // live price line
         val lastC = bars.last().c

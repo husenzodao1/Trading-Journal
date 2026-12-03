@@ -68,6 +68,7 @@ import com.journal.app.ui.theme.C
 import com.journal.app.ui.theme.R2
 import com.journal.app.ui.theme.T
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val TFS = listOf("M1", "M5", "M15", "M30", "H1", "H4", "D1")
 private val TF_SEC = mapOf("M1" to 60L, "M5" to 300L, "M15" to 900L, "M30" to 1800L, "H1" to 3600L, "H4" to 14400L, "D1" to 86400L)
@@ -87,31 +88,48 @@ fun JournalScreen(vm: AppViewModel) {
     var decimals by remember { mutableIntStateOf(inst?.decimals ?: 2) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    val live = trade == null || trade.status == "OPEN" || Fmt.dayIso(trade.openedAt, tz) == Fmt.todayIso(tz)
+    val sec = TF_SEC[vm.timeframe] ?: 900L
+    fun merge(a: List<Candle>, b: List<Candle>) = (a + b).associateBy { it.time }.values.sortedBy { it.time }
+    var olderDone by remember(vm.activePair, vm.timeframe, trade?.id) { mutableStateOf(false) }
+    var loadingOlder by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    /** Scrolling left past the oldest candle loads the previous chunk of history (all of it, on demand) */
+    fun loadOlder() {
+        if (loadingOlder || olderDone || candles.isEmpty() || archived.any { it.id == trade?.id }) return
+        loadingOlder = true
+        scope.launch {
+            val first = candles.first().time
+            runCatching { vm.journal.candles(vm.activePair, vm.timeframe, first - sec * 1400, first - 1) }.onSuccess { r ->
+                if (r.candles.isEmpty()) olderDone = true else candles = merge(r.candles, candles)
+            }
+            loadingOlder = false
+        }
+    }
     LaunchedEffect(vm.activePair, vm.timeframe, trade?.id, trade?.closedAt) {
         loading = true; error = null
         val arch = archived.firstOrNull { it.id == trade?.id }
+        if (arch != null) { candles = vm.archive.candlesOf(arch); loading = false; return@LaunchedEffect } // from the phone archive
+        // Window: 200 candles before the entry up to now (or a long stretch after an old trade)
+        val now = System.currentTimeMillis() / 1000
+        val from = trade?.let { Fmt.epoch(it.openedAt) - sec * 200 }
+        val to = trade?.let { minOf(now, Fmt.epoch(it.openedAt) + sec * 1300) }
+        try { val r = vm.journal.candles(vm.activePair, vm.timeframe, from, to); candles = r.candles; decimals = r.decimals; error = null }
+        catch (e: Exception) { if (candles.isEmpty()) error = e.message ?: tr("Хатогӣ") }
+        loading = false
+        // Live: price every 2s on the last candle, new candles merged every ~14s (only when the window reaches now)
+        var tick = 0
         while (true) {
-            if (arch != null) { candles = vm.archive.candlesOf(arch); loading = false; break } // аз архиви телефон
-            try {
-                val sec = TF_SEC[vm.timeframe] ?: 900L
-                val from = trade?.let { Fmt.epoch(it.openedAt) - sec * 60 }
-                val to = trade?.let { if (live) System.currentTimeMillis() / 1000 else (Fmt.epoch(it.closedAt ?: it.openedAt) + sec * 30) }
-                val r = vm.journal.candles(vm.activePair, vm.timeframe, from, to)
-                candles = r.candles; decimals = r.decimals; error = null
-            } catch (e: Exception) { if (candles.isEmpty()) error = e.message ?: tr("Хатогӣ") }
-            loading = false
-            if (!live) break
-            // Between full refreshes the last candle follows the live price every ~2s
-            repeat(7) {
-                delay(2_000)
-                val px = vm.journal.quote(vm.activePair) ?: return@repeat
-                val last = candles.lastOrNull() ?: return@repeat
-                val sec = TF_SEC[vm.timeframe] ?: 900L
-                val now = System.currentTimeMillis() / 1000
-                candles = if (now >= last.time + sec) candles + Candle(last.time + sec * ((now - last.time) / sec), last.close, maxOf(last.close, px), minOf(last.close, px), px)
-                    else candles.dropLast(1) + last.copy(high = maxOf(last.high, px), low = minOf(last.low, px), close = px)
+            delay(2_000)
+            val last = candles.lastOrNull() ?: continue
+            val t = System.currentTimeMillis() / 1000
+            if (last.time < t - sec * 3) {
+                if (to != null && to < t - sec * 3) continue // historical window — the user scrolls/loads further
             }
+            if (++tick % 7 == 0) runCatching { vm.journal.candles(vm.activePair, vm.timeframe, last.time - sec * 3, t, 200) }.onSuccess { r -> candles = merge(candles, r.candles) }
+            val px = vm.journal.quote(vm.activePair) ?: continue
+            val l = candles.lastOrNull() ?: continue
+            candles = if (t >= l.time + sec) candles + Candle(l.time + sec * ((t - l.time) / sec), l.close, maxOf(l.close, px), minOf(l.close, px), px)
+                else candles.dropLast(1) + l.copy(high = maxOf(l.high, px), low = minOf(l.low, px), close = px)
         }
     }
 
@@ -149,7 +167,9 @@ fun JournalScreen(vm: AppViewModel) {
                     info != null || selPending != null -> { info = null; selPending = null } // second tap hides the panel
                     else -> { info = e.bar; if (e.near) levels = true }
                 }
-            }, modifier = Modifier.fillMaxSize(), pending = pendingLines, selectedPending = selPending?.id ?: trade?.takeIf { it.isPending }?.id)
+            }, modifier = Modifier.fillMaxSize(), pending = pendingLines, selectedPending = selPending?.id ?: trade?.takeIf { it.isPending }?.id,
+                marked = info?.time, onNeedOlder = { loadOlder() }, focus = trade?.let { Fmt.epoch(it.openedAt) })
+            if (loadingOlder) Spinner(12.dp, C.TextMuted, 1.2.dp, Modifier.align(Alignment.CenterStart).padding(start = 10.dp))
             if (loading && candles.isEmpty()) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 Spinner(18.dp); Text(tr("Боркунии чарт…"), style = T.sans(11, color = C.TextMuted), modifier = Modifier.padding(top = 8.dp))
             }
@@ -171,7 +191,9 @@ fun JournalScreen(vm: AppViewModel) {
         AnimatedVisibility(pend != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
             pend?.let { p -> ActionBar(tr("Закрыть лимитную сделку"), "LIMIT ${p.direction} ${Fmt.price(p.price, decimals)}", C.TextSecondary, busy) { busy = true; vm.cancelPending(p.id) { busy = false; selPending = null } } }
         }
-        if (trade != null && trade.isOpen && pend == null) ActionBar(tr("Закрыть сделку"), tr("по рыночной цене"), C.Danger, busy) { busy = true; vm.closeTrade(trade.id) { busy = false } }
+        // Open positions (swipe between them) + BUY / SELL at market
+        val allTrades by vm.trades.collectAsState()
+        TradeActions(vm, allTrades.filter { it.isOpen }.sortedByDescending { it.openedAt }, if (candles.isNotEmpty() && (trade == null || trade.isOpen || Fmt.dayIso(trade.openedAt, tz) == Fmt.todayIso(tz))) candles.last().close else null, decimals)
     }
 
     if (trade == null) {
@@ -256,19 +278,24 @@ private fun MyNotesBlock(vm: AppViewModel, t: TradeDto) {
     val emo = t.mood?.let { com.journal.app.ui.components.Emo.of(ctx, it) }
     val shooting = vm.autoShots[t.id]
     Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp).fillMaxWidth().surface(R2.Card).clickable { vm.noteEditor = com.journal.app.ui.NoteTarget.Trade(t.id) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(R2.Ctl)).gridPaperSmall(), contentAlignment = Alignment.Center) {
-            Icon(Ic.Notebook, null, tint = C.Emerald, modifier = Modifier.size(20.dp))
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(R2.Ctl)).gridPaperSmall(), contentAlignment = Alignment.Center) {
+            Icon(Ic.NoteCandle, null, tint = C.Emerald, modifier = Modifier.size(22.dp))
         }
+        Box(Modifier.padding(start = 12.dp).width(1.dp).height(44.dp).background(C.Hairline))
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(tr("Мои заметки"), style = T.sans(13, FontWeight.SemiBold))
-            // Preview shows only the emotion and tags — the text itself lives in the Notes screen
             if (shooting != null) Text(tr("Создаю скриншоты {n}/4", "n" to shooting), style = T.sans(11, color = C.TextSecondary), maxLines = 1, modifier = Modifier.padding(top = 2.dp))
-            if (emo != null || t.tags.isNotEmpty()) Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            // Emotion │ tags ─── ✎   (only these; the text lives in Notes)
+            Row(Modifier.fillMaxWidth().padding(top = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (emo != null) MoodPill(emo, t.mood!!, small = true)
-                t.tags.take(3).forEach { TagPill(it, small = true) }
-            } else if (shooting == null) Text(tr("Пусто — нажмите, чтобы записать"), style = T.sans(11, color = C.TextMuted), modifier = Modifier.padding(top = 2.dp))
+                if (emo != null && t.tags.isNotEmpty()) Box(Modifier.padding(horizontal = 7.dp).width(1.dp).height(14.dp).background(C.Active))
+                t.tags.take(if (emo != null) 2 else 3).forEachIndexed { k, g -> if (k > 0) Spacer(Modifier.width(5.dp)); TagPill(g, small = true) }
+                if (emo == null && t.tags.isEmpty() && shooting == null) Text(tr("Пусто — нажмите, чтобы записать"), style = T.sans(11, color = C.TextMuted))
+                Box(Modifier.weight(1f).padding(horizontal = 8.dp).height(1.dp).background(C.Hairline))
+                Icon(Ic.Pencil, tr("Изменить"), tint = C.TextSecondary, modifier = Modifier.size(14.dp))
+            }
         }
-        if (shooting != null) Spinner(14.dp) else Icon(Ic.ChevronRight, null, tint = C.TextMuted, modifier = Modifier.size(16.dp))
+        if (shooting != null) Spinner(14.dp, modifier = Modifier.padding(start = 8.dp))
     }
 }
 

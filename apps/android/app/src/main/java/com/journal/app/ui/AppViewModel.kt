@@ -49,6 +49,8 @@ class AppViewModel @Inject constructor(
     val notes get() = journal.notes
 
     var noteEditor by mutableStateOf<NoteTarget?>(null)
+    /** Trade waiting for delete confirmation + how to undo the swipe */
+    var tradeToDelete by mutableStateOf<Pair<TradeDto, () -> Unit>?>(null)
     /** Auto-screenshot progress per trade id: number of finished timeframes (0..4); absent = idle */
     val autoShots = androidx.compose.runtime.mutableStateMapOf<String, Int>()
 
@@ -216,6 +218,22 @@ class AppViewModel @Inject constructor(
         journal.notes.value = listOf(saved) + journal.notes.value.filter { it.id != saved.id }
         saved
     } catch (e: Exception) { showToast(e.message ?: tr("Хатогӣ")); null }
+
+    /** Settings → Delete data: everything on the server and in the local cache */
+    suspend fun wipeAll(): Boolean = try {
+        api.postJson("/api/account/wipe", kotlinx.serialization.json.buildJsonObject { put("confirm", kotlinx.serialization.json.JsonPrimitive("DELETE")) }, JsonObject.serializer())
+        journal.removeLocal(trades.value.map { it.id }); journal.notes.value = emptyList()
+        ai.newChat(); ai.loadConvs(); selectedId = null
+        runCatching { journal.bootstrap() }
+        showToast(tr("Все данные удалены")); true
+    } catch (e: Exception) { showToast(e.message ?: tr("Хатогӣ")); false }
+
+    /** Swipe-to-delete of a trade (after confirmation) */
+    suspend fun deleteTrade(id: String): Boolean = try {
+        api.deleteTrade(id); journal.removeLocal(listOf(id))
+        if (selectedId == id) selectedId = trades.value.firstOrNull { it.pair == activePair && it.id != id }?.id
+        showToast(tr("Сделка удалена")); true
+    } catch (e: Exception) { showToast(e.message ?: tr("Хатогӣ")); false }
 
     suspend fun deleteNote(id: String) = runCatching { api.delete("/api/notes/$id"); journal.notes.value = journal.notes.value.filter { it.id != id } }.isSuccess
 

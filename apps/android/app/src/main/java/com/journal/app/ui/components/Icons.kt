@@ -72,6 +72,9 @@ object Ic {
     val ListRows = icon("list", "M8 6h13", "M8 12h13", "M8 18h13", "M3 6h.01", "M3 12h.01", "M3 18h.01")
     val LineChart = icon("line-chart", "M3 3v18h18", "m19 9-5 5-4-4-3 3")
     val Wallet = icon("wallet", "M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1", "M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4")
+    val Pencil = icon("pencil", "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z", "m15 5 4 4")
+    /** Notebook with a candle inside — the Notes mark */
+    val NoteCandle = icon("note-candle", rect(4f, 2f, 16f, 20f, 2.5f), "M2 7h3", "M2 12h3", "M2 17h3", "M13 6.5v2.5", rect(11f, 9f, 4f, 6f, 1f), "M13 15v2.5")
     val Notebook = icon("notebook", "M2 6h4", "M2 10h4", "M2 14h4", "M2 18h4", rect(4f, 2f, 16f, 20f, 2f), "M16 2v20")
     val ArrowLeft = icon("arrow-left", "m12 19-7-7 7-7", "M19 12H5")
     val Languages = icon("languages", "m5 8 6 6", "m4 14 6-6 2-3", "M2 5h12", "M7 2h1", "m22 22-5-10-5 10", "M14 18h6")

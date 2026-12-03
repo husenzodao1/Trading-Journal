@@ -43,6 +43,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.pow
+import androidx.compose.animation.core.animateFloat
 
 @Serializable
 data class ChartTrade(val direction: String, val entry: Double, val exit: Double?, val sl: Double?, val tp: Double?, val pnl: Double, val openedAt: Long, val closedAt: Long?, val pending: Boolean = false)
@@ -65,6 +66,12 @@ fun NativeChart(
     candles: List<Candle>, trade: ChartTrade?, decimals: Int, levels: Boolean, visible: Int?, fitKey: Any?,
     tz: String, onTap: (TapEvent) -> Unit, modifier: Modifier = Modifier, interactive: Boolean = true,
     pending: List<PendingLine> = emptyList(), selectedPending: String? = null,
+    /** Time of the tapped candle — a small bouncing arrow marks it */
+    marked: Long? = null,
+    /** Called when the user scrolls near the oldest loaded candle (load more history) */
+    onNeedOlder: (() -> Unit)? = null,
+    /** Entry time to centre on when fitting (a past trade is shown with its entry in view) */
+    focus: Long? = null,
 ) {
     val tm = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -100,9 +107,24 @@ fun NativeChart(
     var yShift by remember { mutableFloatStateOf(0f) }   // fraction of the auto range (+ = content moves down)
     var yScale by remember { mutableFloatStateOf(1f) }   // > 1 = zoomed out in price
     var lastTap by remember { mutableLongStateOf(0L) }
-    fun fit() { barsVisible = min(max(30f, candles.size.toFloat()), 120f); rightIdx = candles.size - 1f + 3f; yShift = 0f; yScale = 1f }
+    fun fit() {
+        barsVisible = min(max(30f, candles.size.toFloat()), 90f); rightIdx = candles.size - 1f + 3f; yShift = 0f; yScale = 1f
+        focus?.let { f -> val ei = candles.indexOfLast { it.time <= f }; if (ei >= 0 && ei < rightIdx - barsVisible * 0.85f) rightIdx = (ei + barsVisible * 0.45f).coerceAtMost(candles.size - 1f + 3f) }
+    }
     LaunchedEffect(fitKey) { fit() }
+    var firstTime by remember { androidx.compose.runtime.mutableLongStateOf(data.firstOrNull()?.time ?: 0L) }
+    LaunchedEffect(data.firstOrNull()?.time) {
+        val ft = data.firstOrNull()?.time ?: return@LaunchedEffect
+        if (firstTime != 0L && ft < firstTime) { val added = data.indexOfFirst { it.time >= firstTime }; if (added > 0) rightIdx += added } // history prepended → keep the view
+        firstTime = ft
+    }
     LaunchedEffect(data.size) { if (rightIdx >= data.size - 4) rightIdx = data.size - 1f + 3f }
+    val olderCb by rememberUpdatedState(onNeedOlder)
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.snapshotFlow { rightIdx - barsVisible }.collect { leftIdx -> if (leftIdx < 12f) olderCb?.invoke() }
+    }
+    // Bounce of the tap arrow
+    val bounce by androidx.compose.animation.core.rememberInfiniteTransition(label = "arrow").animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(650, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "b")
 
     val axisW = with(density) { 58.dp.toPx() }
     val timeH = with(density) { 18.dp.toPx() }
@@ -128,8 +150,8 @@ fun NativeChart(
                         val dx = abs(a.x - b.x); val dy = abs(a.y - b.y)
                         // Like TradingView: one axis per pinch (by finger orientation), damped for a physical feel
                         if (axis == 0) axis = if (dx >= dy) 1 else 2
-                        if (pinch && axis == 1 && lastDx > 24f && dx > 24f) barsVisible = (barsVisible * (lastDx / dx).toDouble().pow(0.8).toFloat()).coerceIn(12f, max(30f, dataNow.size + 10f))
-                        if (pinch && axis == 2 && lastDy > 24f && dy > 24f) yScale = (yScale * (lastDy / dy).toDouble().pow(0.8).toFloat()).coerceIn(0.15f, 8f)
+                        if (pinch && axis == 1 && lastDx > 24f && dx > 24f) barsVisible = (barsVisible * (lastDx / dx).toDouble().pow(0.62).toFloat()).coerceIn(12f, max(30f, dataNow.size + 10f))
+                        if (pinch && axis == 2 && lastDy > 24f && dy > 24f) yScale = (yScale * (lastDy / dy).toDouble().pow(0.62).toFloat()).coerceIn(0.15f, 8f)
                         lastDx = dx; lastDy = dy; pinch = true
                         ev.changes.forEach { it.consume() }
                         continue
@@ -139,7 +161,7 @@ fun NativeChart(
                     moved += abs(d.x) + abs(d.y)
                     if (!dragging && hypot(ch.position.x - down.position.x, ch.position.y - down.position.y) > slop) dragging = true
                     if (dragging && !pinch) {
-                        if (onAxis) yScale = (yScale * exp(d.y / plotH * 1.1f)).coerceIn(0.15f, 8f)
+                        if (onAxis) yScale = (yScale * exp(d.y / plotH * 0.85f)).coerceIn(0.15f, 8f)
                         else {
                             rightIdx = (rightIdx - d.x / barW).coerceIn(min(barsVisible / 3f, dataNow.size - 1f), dataNow.size - 1f + barsVisible * 0.5f)
                             yShift = (yShift + d.y / plotH * yScale).coerceIn(-6f, 6f)
@@ -171,7 +193,7 @@ fun NativeChart(
             }
         }),
     ) {
-        drawChart(tm, data, trade, decimals, levels, barsVisible, rightIdx, yShift, yScale, axisW, timeH, tz, pending, selectedPending)
+        drawChart(tm, data, trade, decimals, levels, barsVisible, rightIdx, yShift, yScale, axisW, timeH, tz, pending, selectedPending, marked, bounce)
     }
 }
 
@@ -193,7 +215,7 @@ internal fun priceRange(data: List<Candle>, trade: ChartTrade?, levels: Boolean,
 private fun DrawScope.drawChart(
     tm: TextMeasurer, data: List<Candle>, trade: ChartTrade?, dec: Int, levels: Boolean,
     barsVisible: Float, rightIdx: Float, yShift: Float, yScale: Float, axisW: Float, timeH: Float, tz: String,
-    pending: List<PendingLine>, selectedPending: String?,
+    pending: List<PendingLine>, selectedPending: String?, marked: Long?, bounce: Float,
 ) {
     drawRect(C.Surface)
     if (data.isEmpty()) return
@@ -213,6 +235,19 @@ private fun DrawScope.drawChart(
 
     clipRect(0f, 0f, plotW, plotH) {
         for (k in 0..4) { val yy = y(lo + (hi - lo) * k / 4); drawLine(C.Elevated, Offset(0f, yy), Offset(plotW, yy), 1f) }
+        // Position zones like TradingView's long/short tool: entry→TP green, entry→SL red,
+        // from the entry candle to the exit candle (or the right edge while open)
+        if (trade != null && !trade.pending && (trade.sl != null || trade.tp != null)) {
+            val ei = data.indexOfLast { it.time <= trade.openedAt }
+            if (ei >= 0) {
+                val xs = x(ei) - barW / 2
+                val xe = trade.closedAt?.let { ca -> data.indexOfLast { it.time <= ca }.takeIf { it >= 0 }?.let { x(it) + barW / 2 } } ?: plotW
+                val ye = y(trade.entry)
+                trade.tp?.let { tp -> val yt = y(tp); drawRect(C.Emerald.copy(alpha = 0.13f), Offset(xs, min(ye, yt)), Size(max(2f, xe - xs), abs(yt - ye))) }
+                trade.sl?.let { sl -> val ys = y(sl); drawRect(C.Danger.copy(alpha = 0.13f), Offset(xs, min(ye, ys)), Size(max(2f, xe - xs), abs(ys - ye))) }
+                drawLine(C.TextSecondary.copy(alpha = 0.7f), Offset(xs, ye), Offset(xe, ye), 1f)
+            }
+        }
         val bodyW = (barW * 0.62f).coerceAtLeast(1f)
         for (k in first..last) {
             val c = data[k]; val xx = x(k)
@@ -221,6 +256,14 @@ private fun DrawScope.drawChart(
             drawLine(col, Offset(xx, y(c.high)), Offset(xx, y(c.low)), max(1f, barW * 0.08f))
             val top = y(max(c.open, c.close)); val bot = y(min(c.open, c.close))
             drawRect(col, Offset(xx - bodyW / 2, top), Size(bodyW, (bot - top).coerceAtLeast(1f)))
+        }
+        // Tapped candle: a tiny arrow above it, gently bouncing
+        marked?.let { mt ->
+            val mi = data.indexOfFirst { it.time == mt }
+            if (mi in first..last) {
+                val xx = x(mi); val tipY = y(data[mi].high) - 6f - bounce * 5f
+                drawPath(Path().apply { moveTo(xx, tipY); lineTo(xx - 4.5f * density, tipY - 6f * density); lineTo(xx + 4.5f * density, tipY - 6f * density); close() }, C.TextPrimary)
+            }
         }
         // Trade markers
         if (trade != null && !trade.pending) {
@@ -267,13 +310,22 @@ private fun DrawScope.drawChart(
         i += step
     }
 
+    val placed = mutableListOf<Float>()
     fun tag(p: Double, col: Color, name: String, dash: FloatArray, width: Float = 1.2f) {
         val yy = y(p)
         if (yy < -2f || yy > plotH + 2f) return
-        drawLine(col, Offset(0f, yy), Offset(plotW, yy), width, pathEffect = PathEffect.dashPathEffect(dash))
-        val txt = tm.measure("$name ${fmt(p)}", T.mono(9, color = C.Canvas))
-        drawRect(col, Offset(plotW - txt.size.width - 10f, yy - txt.size.height - 3f), Size(txt.size.width + 8f, txt.size.height + 2f))
-        drawText(txt, topLeft = Offset(plotW - txt.size.width - 6f, yy - txt.size.height - 2f))
+        drawLine(col.copy(alpha = 0.8f), Offset(0f, yy), Offset(plotW, yy), width, pathEffect = PathEffect.dashPathEffect(dash))
+        // Dark label with coloured text (like TradingView's position tool)
+        val txt = tm.measure("$name ${fmt(p)}", T.mono(9, color = col))
+        val bx = plotW - txt.size.width - 14f
+        val bh = txt.size.height + 6f
+        var by = yy - txt.size.height / 2f - 3f
+        // Labels never cover each other: shift away from already placed ones
+        repeat(6) { if (placed.any { abs(it - by) < bh + 2f }) by = if (by > (placed.maxOrNull() ?: by)) by + bh + 2f else (placed.minOf { it } - bh - 2f) }
+        placed += by
+        drawRoundRect(C.Canvas, Offset(bx, by), Size(txt.size.width + 10f, txt.size.height + 6f), androidx.compose.ui.geometry.CornerRadius(4f, 4f))
+        drawRoundRect(col.copy(alpha = 0.6f), Offset(bx, by), Size(txt.size.width + 10f, txt.size.height + 6f), androidx.compose.ui.geometry.CornerRadius(4f, 4f), style = androidx.compose.ui.graphics.drawscope.Stroke(1f))
+        drawText(txt, topLeft = Offset(bx + 5f, by + 3f))
     }
 
     // Pending limit orders — grey lines always visible; the selected one with its SL/TP
@@ -282,10 +334,10 @@ private fun DrawScope.drawChart(
         tag(p.price, if (sel) C.TextPrimary else Color(0xFF8A909C), "LIMIT ${p.direction}", floatArrayOf(6f, 6f), if (sel) 2f else 1.2f)
         if (sel) { p.sl?.let { tag(it, C.Danger, "SL", floatArrayOf(10f, 8f)) }; p.tp?.let { tag(it, C.Emerald, "TP", floatArrayOf(10f, 8f)) } }
     }
-    if (trade != null && !trade.pending && levels) {
+    if (trade != null && !trade.pending && (levels || trade.sl != null || trade.tp != null)) {
         trade.sl?.let { tag(it, C.Danger, "SL", floatArrayOf(10f, 8f)) }
         trade.tp?.let { tag(it, C.Emerald, "TP", floatArrayOf(10f, 8f)) }
-        if (data.indexOfLast { it.time <= trade.openedAt } >= 0 && trade.openedAt < lastT + stepSec) tag(trade.entry, C.TextPrimary, "ENTRY", floatArrayOf(3f, 5f))
+        if (data.indexOfLast { it.time <= trade.openedAt } >= 0 && trade.openedAt < lastT + stepSec) tag(trade.entry, C.TextSecondary, "ENTRY", floatArrayOf(3f, 5f))
         if (trade.exit != null && trade.closedAt != null && trade.closedAt < lastT + stepSec) tag(trade.exit, if (trade.pnl >= 0) C.Emerald else C.Danger, "EXIT", floatArrayOf(3f, 5f))
     }
 
