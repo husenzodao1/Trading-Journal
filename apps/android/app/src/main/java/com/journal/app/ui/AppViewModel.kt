@@ -53,6 +53,15 @@ class AppViewModel @Inject constructor(
     var tradeToDelete by mutableStateOf<Pair<TradeDto, () -> Unit>?>(null)
     /** Auto-screenshot progress per trade id: number of finished timeframes (0..4); absent = idle */
     val autoShots = androidx.compose.runtime.mutableStateMapOf<String, Int>()
+    /** Live prices of pairs with open trades (refreshed every ~3s) — for the live balance */
+    val livePrices = androidx.compose.runtime.mutableStateMapOf<String, Double>()
+
+    /** Floating PnL of all open trades at the latest prices */
+    fun floatingPnl(): Double = trades.value.filter { it.isOpen }.sumOf { t ->
+        val px = livePrices[t.pair] ?: return@sumOf 0.0
+        val inst = instrument(t.pair)
+        com.journal.app.domain.TradeMath.netPnl(com.journal.app.domain.MathInput(t.pair, com.journal.app.domain.AssetClass.of(inst?.assetClass), inst?.contractSize ?: 1.0, t.buy, t.entryPrice, px, t.sl, t.lot, t.leverage, t.commission, t.swap))
+    }
 
     var loaded by mutableStateOf(false); private set
     var online by mutableStateOf(true); private set
@@ -99,6 +108,12 @@ class AppViewModel @Inject constructor(
     /** While there are open positions or limit orders: refresh every 45s (the server settles SL/TP/limit hits) */
     private fun startLiveLoop() {
         if (liveLoop?.isActive == true) return
+        viewModelScope.launch {
+            while (true) {
+                trades.value.filter { it.isOpen }.map { it.pair }.distinct().forEach { p -> journal.quote(p)?.let { livePrices[p] = it } }
+                kotlinx.coroutines.delay(3_000)
+            }
+        }
         liveLoop = viewModelScope.launch {
             while (true) {
                 kotlinx.coroutines.delay(45_000)

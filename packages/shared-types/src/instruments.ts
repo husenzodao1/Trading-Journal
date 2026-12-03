@@ -3,8 +3,8 @@
  * Ҳар рамзе, ки тавассути ҷустуҷӯ ёфт шавад (OKX USDT-SWAP ё Yahoo),
  * ба ҳамин шакл табдил ёфта, дар `instrument_catalog` сабт мешавад.
  */
-export type AssetClass = 'crypto_perp' | 'forex' | 'stock' | 'index_future' | 'commodity_future';
-export type Provider = 'okx_swap' | 'yahoo' | 'mt5';
+export type AssetClass = 'crypto_perp' | 'crypto_spot' | 'forex' | 'stock' | 'index_future' | 'commodity_future';
+export type Provider = 'okx_swap' | 'okx_spot' | 'yahoo' | 'mt5';
 
 /** BTCUSDT → BTC-USDT-SWAP (рамзи фючерси perpetual дар OKX) */
 export const okxInstId = (symbol: string) => `${symbol.replace(/USDT$/, '')}-USDT-SWAP`;
@@ -33,7 +33,7 @@ export const CATEGORY_LABELS: Record<InstrumentCategory, string> = {
 
 export function categoryOf(ac: AssetClass): Exclude<InstrumentCategory, 'featured'> {
   switch (ac) {
-    case 'crypto_perp': return 'crypto';
+    case 'crypto_perp': case 'crypto_spot': return 'crypto';
     case 'forex': return 'forex';
     case 'stock': return 'stock';
     default: return 'index_metal';
@@ -97,6 +97,21 @@ export function instrumentFromOkx(info: OkxSwapInfo): Instrument {
   return {
     symbol, display_name: `${base} / USDT Perp`, asset_class: 'crypto_perp', provider: 'okx_swap', upstream_symbol: info.instId,
     contract_size: 1, decimals: decimalsFromTick(info.tickSz), is_featured: false, sort_order: 1000,
+  };
+}
+
+/** Спот (true) ё фючерс/дериватив (false) */
+export const isSpotClass = (ac: string) => ac === 'crypto_spot' || ac === 'forex' || ac === 'stock';
+export interface OkxSpotInfo { instId: string; quoteCcy?: string; state?: string; tickSz?: string; instType?: string }
+export function isOkxSpotUsdt(i: OkxSpotInfo): boolean {
+  return /^[A-Z0-9]+-USDT$/.test(i.instId) && (i.state ?? 'live') === 'live';
+}
+/** OKX spot BTC-USDT → Instrument (symbol BTC-USDT, distinct from the BTCUSDT perpetual) */
+export function instrumentFromOkxSpot(info: OkxSpotInfo): Instrument {
+  const base = info.instId.split('-')[0]!;
+  return {
+    symbol: info.instId, display_name: `${base} / USDT Spot`, asset_class: 'crypto_spot', provider: 'okx_spot', upstream_symbol: info.instId,
+    contract_size: 1, decimals: decimalsFromTick(info.tickSz), is_featured: false, sort_order: 1100,
   };
 }
 

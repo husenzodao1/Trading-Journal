@@ -159,16 +159,25 @@ fun JournalScreen(vm: AppViewModel) {
     val chartTrade = trade?.takeIf { !it.isPending }?.let { ChartTrade(it.direction, it.entryPrice, it.exitPrice, it.sl, it.tp, it.pnl, Fmt.epoch(it.openedAt), it.closedAt?.let(Fmt::epoch)) }
     val fs = vm.chartFullscreen
 
+    // Open trade: live PnL from the last candle (shown left of the ENTRY label and in the metrics)
+    val livePxTop = trade?.takeIf { it.isOpen && it.exitPrice == null }?.let { candles.lastOrNull()?.close }
+    val livePnlTop = livePxTop?.let { px -> TradeMath.netPnl(MathInput(trade.pair, AssetClass.of(inst?.assetClass), inst?.contractSize ?: 1.0, trade.direction == "BUY", trade.entryPrice, px, trade.sl, trade.lot, trade.leverage, trade.commission, trade.swap)) }
     val chartCard: @Composable (Modifier) -> Unit = { mod ->
         Box(mod.then(if (fs) Modifier else Modifier.padding(horizontal = 12.dp).surface()).background(C.Surface)) {
             if (candles.isNotEmpty()) NativeChart(candles, chartTrade, decimals, levels, if (replayOn) count else null, "${vm.activePair}-${trade?.id}-${vm.timeframe}-$fs", tz = vm.tz, onTap = { e ->
                 when {
+                    e.entry -> { levels = !levels; info = null } // tap the entry line → show / hide SL & TP
                     e.pending != null -> { selPending = if (selPending?.id == e.pending.id) null else e.pending; info = null }
                     info != null || selPending != null -> { info = null; selPending = null } // second tap hides the panel
                     else -> { info = e.bar; if (e.near) levels = true }
                 }
             }, modifier = Modifier.fillMaxSize(), pending = pendingLines, selectedPending = selPending?.id ?: trade?.takeIf { it.isPending }?.id,
-                marked = info?.time, onNeedOlder = { loadOlder() }, focus = trade?.let { Fmt.epoch(it.openedAt) })
+                marked = info?.time, onNeedOlder = { loadOlder() }, focus = trade?.let { Fmt.epoch(it.openedAt) }, livePnl = livePnlTop,
+                onLevelSet = if (trade != null && trade.isOpen) { kind, price ->
+                    val v = String.format(java.util.Locale.US, "%.${decimals}f", price).toDouble()
+                    levels = true
+                    vm.patch(trade.id, kotlinx.serialization.json.buildJsonObject { put(kind, kotlinx.serialization.json.JsonPrimitive(v)) }, if (kind == "tp") tr("Take-Profit: {p}", "p" to Fmt.price(v, decimals)) else tr("Stop-Loss: {p}", "p" to Fmt.price(v, decimals)))
+                } else null)
             if (loadingOlder) Spinner(12.dp, C.TextMuted, 1.2.dp, Modifier.align(Alignment.CenterStart).padding(start = 10.dp))
             if (loading && candles.isEmpty()) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 Spinner(18.dp); Text(tr("Боркунии чарт…"), style = T.sans(11, color = C.TextMuted), modifier = Modifier.padding(top = 8.dp))
@@ -193,11 +202,13 @@ fun JournalScreen(vm: AppViewModel) {
         }
         // Open positions (swipe between them) + BUY / SELL at market
         val allTrades by vm.trades.collectAsState()
-        TradeActions(vm, allTrades.filter { it.isOpen }.sortedByDescending { it.openedAt }, if (candles.isNotEmpty() && (trade == null || trade.isOpen || Fmt.dayIso(trade.openedAt, tz) == Fmt.todayIso(tz))) candles.last().close else null, decimals)
+        TradeActions(vm, allTrades.filter { it.isOpen }.sortedByDescending { it.openedAt }, candles.lastOrNull()?.close, decimals, candles, showSides = false)
     }
 
+    val sides: @Composable () -> Unit = { SideBar(vm, candles.lastOrNull()?.close, decimals) }
     if (trade == null) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             ControlStrip(vm, null, pairTrades, false, false, 1, 0, candles, null, null, 1.0, {}, {})
             Spacer(Modifier.height(12.dp))
             chartCard(Modifier.height(if (fs) 600.dp else 260.dp).fillMaxWidth())
@@ -209,13 +220,16 @@ fun JournalScreen(vm: AppViewModel) {
                 PrimaryButton(tr("+ Сабти аввал"), Modifier.padding(top = 10.dp)) { vm.newTradeOpen = true }
             }
         }
+        sides()
+        }
         return
     }
 
     val strip: @Composable () -> Unit = { ControlStrip(vm, trade, pairTrades, replayOn, playing, speed, count, candles, chartTrade, inst?.let { AssetClass.of(it.assetClass) }, inst?.contractSize ?: 1.0, { replayOn = it.first; playing = it.second; count = it.third }, { speed = it }) }
     if (fs) { Column(Modifier.fillMaxSize().background(C.Canvas)) { strip(); chartCard(Modifier.weight(1f).fillMaxWidth()); below() }; return }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
         strip()
         // Open trade: live PnL and R:R from the last candle
         val livePx = if (trade.isOpen && trade.exitPrice == null) candles.lastOrNull()?.close else null
@@ -225,6 +239,9 @@ fun JournalScreen(vm: AppViewModel) {
         below()
         MyNotesBlock(vm, trade)
         Spacer(Modifier.height(16.dp))
+    }
+    // BUY / SELL stay pinned at the bottom while the page scrolls
+    sides()
     }
 }
 

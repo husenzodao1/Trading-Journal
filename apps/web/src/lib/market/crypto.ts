@@ -5,7 +5,7 @@
  * Ҳеҷ гуна ҳисоб, баланс ё савдо аз биржа хонда намешавад.
  */
 import { fetchJson } from './fetch';
-import { OKX_BAR, GATE_INTERVAL, isOkxLinearUsdt, type OkxSwapInfo, type Candle, type Timeframe } from '@tj/shared';
+import { OKX_BAR, GATE_INTERVAL, isOkxLinearUsdt, isOkxSpotUsdt, type OkxSpotInfo, type OkxSwapInfo, type Candle, type Timeframe } from '@tj/shared';
 
 const OKX = ['https://www.okx.com', 'https://aws.okx.com'];
 const GATE = 'https://api.gateio.ws/api/v4';
@@ -36,6 +36,17 @@ export async function listCryptoPerps(): Promise<OkxSwapInfo[]> {
   return list;
 }
 
+let spotCache: { at: number; list: OkxSpotInfo[] } | null = null;
+/** All live OKX USDT spot pairs (cached 6 h) */
+export async function listCryptoSpots(): Promise<OkxSpotInfo[]> {
+  if (spotCache && Date.now() - spotCache.at < 6 * 3600_000) return spotCache.list;
+  const all = await okx<OkxSpotInfo[]>('/api/v5/public/instruments?instType=SPOT');
+  const list = all.filter(isOkxSpotUsdt);
+  spotCache = { at: Date.now(), list };
+  return list;
+}
+const isSpotId = (instId: string) => !instId.endsWith('-SWAP');
+
 /** Шамъҳо дар фосилаи [start, end] (сония), аз кӯҳна ба нав */
 export async function cryptoKlines(instId: string, tf: Timeframe, startSec: number, endSec: number): Promise<Candle[]> {
   try {
@@ -54,6 +65,11 @@ export async function cryptoKlines(instId: string, tf: Timeframe, startSec: numb
     }
     if (out.size) return [...out.values()].filter((c) => isFinite(c.open) && isFinite(c.close)).sort((a, b) => a.time - b.time);
   } catch { /* → Gate.io */ }
+  if (isSpotId(instId)) {
+    // Gate spot: [t, quoteVol, close, high, low, open, baseVol, closed]
+    const sr = await fetchJson<string[][]>(`${GATE}/spot/candlesticks?currency_pair=${instId.replace('-', '_')}&interval=${GATE_INTERVAL[tf]}&from=${startSec}&to=${endSec}`, { timeoutMs: 8000 });
+    return sr.map((k) => ({ time: Number(k[0]), open: Number(k[5]), high: Number(k[3]), low: Number(k[4]), close: Number(k[2]), volume: Number(k[6] ?? k[1]) })).sort((a, b) => a.time - b.time);
+  }
   const rows = await fetchJson<Array<{ t: number; o: string; h: string; l: string; c: string; v: number | string }>>(
     `${GATE}/futures/usdt/candlesticks?contract=${gateContract(instId)}&interval=${GATE_INTERVAL[tf]}&from=${startSec}&to=${endSec}`, { timeoutMs: 8000 });
   return rows.map((k) => ({ time: k.t, open: Number(k.o), high: Number(k.h), low: Number(k.l), close: Number(k.c), volume: Number(k.v) })).sort((a, b) => a.time - b.time);
@@ -66,7 +82,8 @@ export async function cryptoTicker(instId: string) {
     const price = Number(t.last), open = Number(t.open24h);
     return { price, changePct: open ? ((price - open) / open) * 100 : 0, high: Number(t.high24h), low: Number(t.low24h) };
   } catch {
-    const [g] = await fetchJson<Array<{ last: string; change_percentage: string; high_24h: string; low_24h: string }>>(`${GATE}/futures/usdt/tickers?contract=${gateContract(instId)}`, { timeoutMs: 7000 });
+    const url = isSpotId(instId) ? `${GATE}/spot/tickers?currency_pair=${instId.replace('-', '_')}` : `${GATE}/futures/usdt/tickers?contract=${gateContract(instId)}`;
+    const [g] = await fetchJson<Array<{ last: string; change_percentage: string; high_24h: string; low_24h: string }>>(url, { timeoutMs: 7000 });
     if (!g) throw new Error('Ticker not found');
     return { price: Number(g.last), changePct: Number(g.change_percentage), high: Number(g.high_24h), low: Number(g.low_24h) };
   }

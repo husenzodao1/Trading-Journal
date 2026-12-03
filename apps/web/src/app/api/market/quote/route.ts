@@ -15,7 +15,7 @@ export const GET = route(async (req: Request) => {
   const inst = await getInstrument(symbol);
   if (!inst) throw new HttpError(404, 'Асбоб ёфт нашуд');
   try {
-    const q = inst.provider === 'okx_swap' ? await cryptoTicker(inst.upstream_symbol) : await yahooQuote(inst.upstream_symbol);
+    const q = inst.provider === 'okx_swap' || inst.provider === 'okx_spot' ? await cryptoTicker(inst.upstream_symbol) : await yahooQuote(inst.upstream_symbol);
     return ok({ symbol, decimals: inst.decimals, ...q, at: Date.now() });
   } catch {
     throw new HttpError(502, 'Нарх ҳоло дастнорас аст');

@@ -4,6 +4,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,9 +64,10 @@ private val lastInput = mutableMapOf<String, Triple<String, String, String>>()
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TradeActions(vm: AppViewModel, openTrades: List<TradeDto>, livePrice: Double?, dec: Int) {
+fun TradeActions(vm: AppViewModel, openTrades: List<TradeDto>, livePrice: Double?, dec: Int, candles: List<com.journal.app.domain.Candle> = emptyList(), showSides: Boolean = true) {
     var side by remember { mutableStateOf<String?>(null) }
     var closing by remember { mutableStateOf<TradeDto?>(null) }
+    var editing by remember { mutableStateOf<TradeDto?>(null) }
     Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (openTrades.isNotEmpty()) {
             val start = openTrades.indexOfFirst { it.id == vm.selectedId }.coerceAtLeast(0)
@@ -77,10 +79,11 @@ fun TradeActions(vm: AppViewModel, openTrades: List<TradeDto>, livePrice: Double
             LaunchedEffect(vm.selectedId) { val i = openTrades.indexOfFirst { it.id == vm.selectedId }; if (i >= 0 && i != pager.currentPage) pager.animateScrollToPage(i) }
             HorizontalPager(pager, pageSpacing = 8.dp) { page ->
                 val t = openTrades[page]
+                // Tap → close (with confirmation); long press → set TP / SL
                 Column(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(R2.Card)).background(C.Danger.copy(alpha = 0.07f))
-                    .border(1.dp, C.Danger.copy(alpha = 0.4f), RoundedCornerShape(R2.Card)).clickable { closing = t }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Text(tr("Закрыть сделку"), style = T.sans(13, FontWeight.SemiBold, C.Danger))
-                    Box(Modifier.padding(vertical = 4.dp).width(28.dp).height(1.dp).background(C.Danger.copy(alpha = 0.35f)))
+                    .border(1.dp, C.Danger.copy(alpha = 0.4f), RoundedCornerShape(R2.Card)).combinedClickable(onLongClick = { editing = t }) { closing = t }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Text(tr("Закрыть сделку"), style = T.mono(13, FontWeight.SemiBold, C.Danger))
+                    Spacer(Modifier.height(3.dp))
                     Text("${t.pair} ${t.direction} ${trimLot(t.lot)} · ${Fmt.time(t.openedAt, vm.tz)} · ${Fmt.price(t.entryPrice, dec)}", style = T.mono(10, color = C.TextSecondary))
                 }
             }
@@ -88,13 +91,61 @@ fun TradeActions(vm: AppViewModel, openTrades: List<TradeDto>, livePrice: Double
                 repeat(openTrades.size) { i -> Box(Modifier.padding(horizontal = 2.dp).size(if (i == pager.currentPage) 12.dp else 4.dp, 4.dp).clip(CircleShape).background(if (i == pager.currentPage) C.Danger else C.Active)) }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (showSides) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SideBlock("SELL", livePrice, dec, C.Danger, Modifier.weight(1f)) { side = "SELL" }
             SideBlock("BUY", livePrice, dec, C.Emerald, Modifier.weight(1f)) { side = "BUY" }
         }
     }
     side?.let { s -> MarketOrderSheet(vm, s, dec) { side = null } }
     closing?.let { t -> CloseConfirm(vm, t, livePrice, dec) { closing = null } }
+    editing?.let { t -> LevelsSheet(vm, t, candles, dec) { editing = null } }
+}
+
+/** BUY / SELL pinned at the bottom of the chart screen */
+@Composable
+fun SideBar(vm: AppViewModel, livePrice: Double?, dec: Int) {
+    var side by remember { mutableStateOf<String?>(null) }
+    Row(Modifier.fillMaxWidth().background(C.Canvas).padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SideBlock("SELL", livePrice, dec, C.Danger, Modifier.weight(1f)) { side = "SELL" }
+        SideBlock("BUY", livePrice, dec, C.Emerald, Modifier.weight(1f)) { side = "BUY" }
+    }
+    side?.let { s -> MarketOrderSheet(vm, s, dec) { side = null } }
+}
+
+/**
+ * TP / SL of an open trade. Leaving both empty sets them automatically with R:R 1:2.5
+ * (risk = ATR(14) of the chart, or 0.25% of price); one value given → the other follows 1:2.5.
+ */
+@Composable
+private fun LevelsSheet(vm: AppViewModel, t: TradeDto, candles: List<com.journal.app.domain.Candle>, dec: Int, onDone: () -> Unit) {
+    var tp by remember { mutableStateOf(t.tp?.let { Fmt.price(it, dec) } ?: "") }
+    var sl by remember { mutableStateOf(t.sl?.let { Fmt.price(it, dec) } ?: "") }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    BottomSheet(onDone) {
+        Text("${t.pair} ${t.direction} · ${Fmt.price(t.entryPrice, dec)}", style = T.mono(14, FontWeight.SemiBold, if (t.buy) C.Emerald else C.Danger))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SheetBox("Take-Profit", tp, { tp = it }, Modifier.weight(1f), C.Emerald)
+            SheetBox("Stop-Loss", sl, { sl = it }, Modifier.weight(1f), C.Danger)
+        }
+        Text(tr("Пусто — будет выставлено автоматически с R:R 1:2.5"), style = T.sans(11, color = C.TextMuted))
+        Box(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(R2.Card)).background(C.Emerald).clickable(enabled = !busy) {
+            val e = t.entryPrice; val sign = if (t.buy) 1 else -1
+            var s = num(sl); var p = num(tp)
+            val atr = candles.takeLast(15).zipWithNext { a, b -> maxOf(b.high - b.low, kotlin.math.abs(b.high - a.close), kotlin.math.abs(b.low - a.close)) }.takeIf { it.isNotEmpty() }?.average()
+            val risk = when { s != null -> kotlin.math.abs(e - s); p != null -> kotlin.math.abs(p - e) / 2.5; else -> atr ?: (e * 0.0025) }
+            if (s == null) s = e - sign * risk
+            if (p == null) p = e + sign * risk * 2.5
+            val r = { v: Double -> String.format(Locale.US, "%.${dec}f", v).toDouble() }
+            busy = true
+            scope.launch {
+                val ok = vm.patchNow(t.id, kotlinx.serialization.json.buildJsonObject { put("sl", kotlinx.serialization.json.JsonPrimitive(r(s!!))); put("tp", kotlinx.serialization.json.JsonPrimitive(r(p!!))) }, tr("SL и TP сохранены"))
+                busy = false; if (ok) onDone()
+            }
+        }, contentAlignment = Alignment.Center) {
+            if (busy) Spinner(16.dp, C.Canvas, 2.dp) else Text(tr("Сохранить"), style = T.sans(14, FontWeight.SemiBold, C.Canvas))
+        }
+    }
 }
 
 private fun trimLot(l: Double) = String.format(Locale.US, "%.2f", l).trimEnd('0').trimEnd('.')
@@ -130,7 +181,7 @@ private fun MarketOrderSheet(vm: AppViewModel, side: String, dec: Int, onDone: (
     fun open(price: Double) {
         busy = true
         val rules = vm.taxonomies.value.filter { it.type == "rule" }.map { RuleDto(it.label, false) }
-        vm.create(NewTradeReq(vm.activePair, side, vm.timeframe, price, null, num(sl), num(tp), num(lot) ?: 0.1, profile?.defaultLeverage ?: 500, "OPEN",
+        vm.create(NewTradeReq(vm.activePair, side, vm.timeframe, price, null, num(sl), num(tp), num(lot) ?: 0.1, (profile?.defaultLeverage ?: 500).let { if (com.journal.app.domain.Instruments.isSpot(inst?.assetClass)) minOf(it, com.journal.app.domain.Instruments.SPOT_MAX_LEV) else it }, "OPEN",
             Instant.now().toString(), null, "", null, emptyList(), rules, orderType = "market")) { ok -> busy = false; if (ok) onDone() }
     }
 

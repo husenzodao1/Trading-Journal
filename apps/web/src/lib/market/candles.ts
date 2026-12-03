@@ -17,12 +17,12 @@ import { HttpError } from '../http';
 
 export interface CandleResult { symbol: string; timeframe: Timeframe; decimals: number; source: string; candles: Candle[] }
 
-const isCrypto = (inst: Instrument) => inst.provider === 'okx_swap' || inst.asset_class === 'crypto_perp' && inst.provider !== 'mt5';
+const isCrypto = (inst: Instrument) => inst.provider === 'okx_swap' || inst.provider === 'okx_spot' || inst.asset_class === 'crypto_perp' && inst.provider !== 'mt5';
 const sourceOf = (inst: Instrument) => (isCrypto(inst) ? 'okx' : 'yahoo');
 
 async function fetchUpstream(inst: Instrument, tf: Timeframe, start: number, end: number): Promise<Candle[]> {
   if (isCrypto(inst)) {
-    const instId = inst.upstream_symbol.endsWith('-SWAP') ? inst.upstream_symbol : `${inst.symbol.replace(/USDT$/, '')}-USDT-SWAP`;
+    const instId = inst.provider === 'okx_spot' || inst.upstream_symbol.endsWith('-SWAP') ? inst.upstream_symbol : `${inst.symbol.replace(/USDT$/, '')}-USDT-SWAP`;
     return cryptoKlines(instId, tf, start, end);
   }
   if (inst.provider === 'mt5') return [];
@@ -63,7 +63,7 @@ export async function getCandles(opts: { symbol: string; tf: Timeframe; from?: n
   const now = Math.floor(Date.now() / 1000);
   const limit = Math.min(Math.max(opts.limit ?? 300, 10), 1500);
   const end = Math.min(opts.to ?? now, now);
-  const weekendFactor = inst.asset_class === 'crypto_perp' ? 1 : inst.asset_class === 'stock' ? 4 : 1.6;
+  const weekendFactor = inst.asset_class.startsWith('crypto') ? 1 : inst.asset_class === 'stock' ? 4 : 1.6;
   const start = opts.from ?? end - Math.ceil(limit * tfSec * weekendFactor);
   const base = { symbol: inst.symbol, timeframe: opts.tf, decimals: inst.decimals };
 
@@ -114,7 +114,7 @@ export async function candlesAroundTrade(t: { pair: string; timeframe?: string |
   const ageDays = (Date.now() / 1000 - open) / 86400;
   const tf = inst?.provider === 'yahoo' ? bestAvailableTf(requestedTf, ageDays + 1) : requestedTf;
   const tfSec = TF_SECONDS[tf];
-  const wf = inst?.asset_class === 'crypto_perp' ? 1 : inst?.asset_class === 'stock' ? 4 : 1.6;
+  const wf = inst?.asset_class?.startsWith('crypto') ? 1 : inst?.asset_class === 'stock' ? 4 : 1.6;
   const from = open - Math.ceil(before * tfSec * wf);
   const to = close + Math.ceil(after * tfSec * wf);
   return getCandles({ symbol: t.pair, tf, from, to, limit: 1500, userId });

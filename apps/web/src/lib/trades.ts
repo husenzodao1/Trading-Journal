@@ -30,7 +30,7 @@ export async function quoteUsdRate(inst: Instrument): Promise<number | undefined
 /** Нархи ҷории бозор (OKX/Gate.io барои крипто, Yahoo барои дигарон) */
 export async function livePrice(inst: Instrument): Promise<number> {
   try {
-    const q = inst.provider === 'okx_swap' ? await cryptoTicker(inst.upstream_symbol) : await yahooQuote(inst.upstream_symbol);
+    const q = inst.provider === 'okx_swap' || inst.provider === 'okx_spot' ? await cryptoTicker(inst.upstream_symbol) : await yahooQuote(inst.upstream_symbol);
     if (q.price > 0) return q.price;
   } catch { /* поён */ }
   throw new HttpError(502, 'Нархи ҷорӣ дастнорас аст — нархи даромадро дастӣ ворид кунед');

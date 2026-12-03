@@ -1,6 +1,15 @@
 package com.journal.app.ui.chart
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,7 +61,7 @@ data class ChartTrade(val direction: String, val entry: Double, val exit: Double
 data class PendingLine(val id: String, val direction: String, val price: Double, val sl: Double?, val tp: Double?)
 
 /** bar — tapped candle; near — tap near entry/exit markers; price — price at the tap; pending — tapped limit line */
-data class TapEvent(val bar: Candle? = null, val near: Boolean = false, val price: Double? = null, val pending: PendingLine? = null)
+data class TapEvent(val bar: Candle? = null, val near: Boolean = false, val price: Double? = null, val pending: PendingLine? = null, val entry: Boolean = false)
 
 /**
  * Native Compose candlestick chart:
@@ -72,6 +81,10 @@ fun NativeChart(
     onNeedOlder: (() -> Unit)? = null,
     /** Entry time to centre on when fitting (a past trade is shown with its entry in view) */
     focus: Long? = null,
+    /** Floating PnL of the open trade, shown in a small block left of the ENTRY label */
+    livePnl: Double? = null,
+    /** Open trade: drag the ENTRY line up/down to set SL / TP (kind = "sl" | "tp") */
+    onLevelSet: ((kind: String, price: Double) -> Unit)? = null,
 ) {
     val tm = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -101,6 +114,10 @@ fun NativeChart(
     val pendingNow by rememberUpdatedState(pending)
     val levelsNow by rememberUpdatedState(levels)
     val tapCb by rememberUpdatedState(onTap)
+    val levelCb by rememberUpdatedState(onLevelSet)
+    /** Level being dragged from the entry line: kind + price (null when idle) */
+    var dragLevel by remember { mutableStateOf<Pair<String, Double>?>(null) }
+    val scope = rememberCoroutineScope()
 
     var barsVisible by remember { mutableFloatStateOf(80f) }
     var rightIdx by remember { mutableFloatStateOf(0f) }
@@ -129,15 +146,49 @@ fun NativeChart(
     val axisW = with(density) { 58.dp.toPx() }
     val timeH = with(density) { 18.dp.toPx() }
 
+    androidx.compose.foundation.layout.Box(modifier.fillMaxSize()) {
     Canvas(
-        modifier.fillMaxSize().then(if (!interactive) Modifier else Modifier.pointerInput(Unit) {
+        Modifier.fillMaxSize().then(if (!interactive) Modifier else Modifier.pointerInput(Unit) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 if (down.position.x < edge) return@awaitEachGesture // left edge stays for the drawer
                 val onAxis = down.position.x > size.width - axisW
                 val t0 = System.currentTimeMillis()
+                // Grabbing the ENTRY line of an open trade → set SL / TP by dragging
+                val trd = tradeNow
+                val grabEntry = run {
+                    if (onAxis || trd == null || trd.pending || trd.closedAt != null || levelCb == null) return@run false
+                    val plotH0 = size.height - timeH
+                    val (lo0, hi0) = priceRange(dataNow, trd, levelsNow, barsVisible, rightIdx, yShift, yScale)
+                    val ye = (plotH0 * (1 - (trd.entry - lo0) / (hi0 - lo0))).toFloat()
+                    abs(down.position.y - ye) < lineHit
+                }
+                if (grabEntry && trd != null) {
+                    var movedL = 0f
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) break
+                        movedL += abs(ch.positionChange().y)
+                        if (movedL > slop) {
+                            ch.consume()
+                            val plotH0 = size.height - timeH
+                            val (lo0, hi0) = priceRange(dataNow, trd, levelsNow, barsVisible, rightIdx, yShift, yScale)
+                            val p = hi0 - (ch.position.y.coerceIn(0f, plotH0) / plotH0) * (hi0 - lo0)
+                            val up = p > trd.entry
+                            val kind = if ((trd.direction == "BUY") == up) "tp" else "sl"
+                            dragLevel = kind to p
+                        }
+                    }
+                    val dl = dragLevel
+                    if (dl != null && movedL > slop) levelCb?.invoke(dl.first, dl.second)
+                    else tapCb(TapEvent(entry = true, near = true))
+                    dragLevel = null
+                    return@awaitEachGesture
+                }
                 var moved = 0f; var dragging = false; var pinch = false
                 var lastDx = 0f; var lastDy = 0f; var axis = 0 // pinch axis: 1 = time, 2 = price (locked at start)
+                var dragAxis = 0 // one finger: 1 = pan in time, 2 = zoom (vertical), locked at the start
                 while (true) {
                     val ev = awaitPointerEvent()
                     val pressed = ev.changes.filter { it.pressed }
@@ -159,12 +210,22 @@ fun NativeChart(
                     val ch = pressed.first()
                     val d = ch.positionChange()
                     moved += abs(d.x) + abs(d.y)
-                    if (!dragging && hypot(ch.position.x - down.position.x, ch.position.y - down.position.y) > slop) dragging = true
+                    if (!dragging && hypot(ch.position.x - down.position.x, ch.position.y - down.position.y) > slop) {
+                        dragging = true
+                        dragAxis = if (abs(ch.position.x - down.position.x) >= abs(ch.position.y - down.position.y)) 1 else 2
+                    }
                     if (dragging && !pinch) {
-                        if (onAxis) yScale = (yScale * exp(d.y / plotH * 0.85f)).coerceIn(0.15f, 8f)
-                        else {
-                            rightIdx = (rightIdx - d.x / barW).coerceIn(min(barsVisible / 3f, dataNow.size - 1f), dataNow.size - 1f + barsVisible * 0.5f)
-                            yShift = (yShift + d.y / plotH * yScale).coerceIn(-6f, 6f)
+                        when {
+                            // Price axis: stretch / compress prices
+                            onAxis -> yScale = (yScale * exp(d.y / plotH * 0.85f)).coerceIn(0.15f, 8f)
+                            // Horizontal: move through time
+                            dragAxis == 1 -> rightIdx = (rightIdx - d.x / barW).coerceIn(min(barsVisible / 3f, dataNow.size - 1f), dataNow.size - 1f + barsVisible * 0.5f)
+                            // Vertical: zoom in (finger up) / out (finger down), around the right edge like TradingView
+                            else -> {
+                                val f = exp(d.y / plotH * 1.1f)
+                                barsVisible = (barsVisible * f).coerceIn(12f, max(30f, dataNow.size + 10f))
+                                yScale = (yScale * f).coerceIn(0.15f, 8f)
+                            }
                         }
                         ch.consume()
                     }
@@ -193,7 +254,20 @@ fun NativeChart(
             }
         }),
     ) {
-        drawChart(tm, data, trade, decimals, levels, barsVisible, rightIdx, yShift, yScale, axisW, timeH, tz, pending, selectedPending, marked, bounce)
+        drawChart(tm, data, trade, decimals, levels, barsVisible, rightIdx, yShift, yScale, axisW, timeH, tz, pending, selectedPending, marked, bounce, livePnl, dragLevel)
+    }
+    // Far from the present → a small «»» button (bottom-right) brings the chart back to the latest candle
+    val away = interactive && data.isNotEmpty() && rightIdx < data.size - 1f - 6f
+    androidx.compose.animation.AnimatedVisibility(away, modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd).padding(end = 66.dp, bottom = 26.dp),
+        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.6f), exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.6f)) {
+        androidx.compose.foundation.layout.Box(Modifier.size(30.dp).clip(androidx.compose.foundation.shape.CircleShape).background(C.Elevated).border(1.dp, C.Hairline, androidx.compose.foundation.shape.CircleShape)
+            .clickable {
+                val from = rightIdx; val to = data.size - 1f + 3f
+                scope.launch { androidx.compose.animation.core.animate(from, to, animationSpec = androidx.compose.animation.core.tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { v, _ -> rightIdx = v }; yShift = 0f }
+            }, contentAlignment = androidx.compose.ui.Alignment.Center) {
+            androidx.compose.material3.Icon(com.journal.app.ui.components.Ic.ChevronsRight, null, tint = C.TextPrimary, modifier = Modifier.size(15.dp))
+        }
+    }
     }
 }
 
@@ -216,7 +290,9 @@ private fun DrawScope.drawChart(
     tm: TextMeasurer, data: List<Candle>, trade: ChartTrade?, dec: Int, levels: Boolean,
     barsVisible: Float, rightIdx: Float, yShift: Float, yScale: Float, axisW: Float, timeH: Float, tz: String,
     pending: List<PendingLine>, selectedPending: String?, marked: Long?, bounce: Float,
+    livePnl: Double?, dragLevel: Pair<String, Double>?,
 ) {
+    val openTrade = trade != null && !trade.pending && trade.closedAt == null
     drawRect(C.Surface)
     if (data.isEmpty()) return
     val plotW = size.width - axisW
@@ -237,7 +313,13 @@ private fun DrawScope.drawChart(
         for (k in 0..4) { val yy = y(lo + (hi - lo) * k / 4); drawLine(C.Elevated, Offset(0f, yy), Offset(plotW, yy), 1f) }
         // Position zones like TradingView's long/short tool: entry→TP green, entry→SL red,
         // from the entry candle to the exit candle (or the right edge while open)
-        if (trade != null && !trade.pending && (trade.sl != null || trade.tp != null)) {
+        // Dragging SL/TP from the entry: the band between entry and the finger is filled
+        if (trade != null && dragLevel != null) {
+            val ye = y(trade.entry); val yd = y(dragLevel.second)
+            drawRect((if (dragLevel.first == "tp") C.Emerald else C.Danger).copy(alpha = 0.2f), Offset(0f, min(ye, yd)), Size(plotW, abs(yd - ye)))
+        }
+        // Open trades show only the entry; SL/TP zones appear after tapping the entry (levels)
+        if (trade != null && !trade.pending && (trade.sl != null || trade.tp != null) && (!openTrade || levels) && dragLevel == null) {
             val ei = data.indexOfLast { it.time <= trade.openedAt }
             if (ei >= 0) {
                 val xs = x(ei) - barW / 2
@@ -335,10 +417,24 @@ private fun DrawScope.drawChart(
         tag(p.price, if (sel) C.TextPrimary else Color(0xFF8A909C), "LIMIT ${p.direction}", floatArrayOf(6f, 6f), if (sel) 2f else 1.2f)
         if (sel) { p.sl?.let { tag(it, C.Danger, "SL", floatArrayOf(10f, 8f)) }; p.tp?.let { tag(it, C.Emerald, "TP", floatArrayOf(10f, 8f)) } }
     }
-    if (trade != null && !trade.pending && (levels || trade.sl != null || trade.tp != null)) {
-        trade.sl?.let { tag(it, C.Danger, "SL", floatArrayOf(10f, 8f)) }
-        trade.tp?.let { tag(it, C.Emerald, "TP", floatArrayOf(10f, 8f)) }
-        if (data.indexOfLast { it.time <= trade.openedAt } >= 0 && trade.openedAt < lastT + stepSec) tag(trade.entry, C.TextSecondary, "ENTRY", floatArrayOf(3f, 5f))
+    if (trade != null && !trade.pending && (levels || (!openTrade && (trade.sl != null || trade.tp != null)) || openTrade)) {
+        if (!openTrade || levels) trade.sl?.let { tag(it, C.Danger, "SL", floatArrayOf(10f, 8f)) }
+        if (!openTrade || levels) trade.tp?.let { tag(it, C.Emerald, "TP", floatArrayOf(10f, 8f)) }
+        dragLevel?.let { (k, p) -> tag(p, if (k == "tp") C.Emerald else C.Danger, k.uppercase(), floatArrayOf(10f, 8f), 1.6f) }
+        if (data.indexOfLast { it.time <= trade.openedAt } >= 0 && trade.openedAt < lastT + stepSec) {
+            tag(trade.entry, C.TextSecondary, "ENTRY", floatArrayOf(3f, 5f))
+            // Floating PnL in a tiny block just left of the ENTRY label (green +$ / red −$)
+            if (openTrade && livePnl != null && placed.isNotEmpty()) {
+                val et = tm.measure("ENTRY ${fmt(trade.entry)}", T.mono(9))
+                val col = if (livePnl >= 0) C.Emerald else C.Danger
+                val pt = tm.measure((if (livePnl >= 0) "+$" else "-$") + String.format(Locale.US, "%,.2f", abs(livePnl)), T.mono(9, color = col))
+                val by = placed.last(); val bh = pt.size.height + 6f
+                val bx = plotW - et.size.width - 14f - pt.size.width - 16f
+                drawRoundRect(C.Canvas, Offset(bx, by), Size(pt.size.width + 10f, bh), androidx.compose.ui.geometry.CornerRadius(4f, 4f))
+                drawRoundRect(col.copy(alpha = 0.6f), Offset(bx, by), Size(pt.size.width + 10f, bh), androidx.compose.ui.geometry.CornerRadius(4f, 4f), style = androidx.compose.ui.graphics.drawscope.Stroke(1f))
+                drawText(pt, topLeft = Offset(bx + 5f, by + 3f))
+            }
+        }
         if (trade.exit != null && trade.closedAt != null && trade.closedAt < lastT + stepSec) tag(trade.exit, if (trade.pnl >= 0) C.Emerald else C.Danger, "EXIT", floatArrayOf(3f, 5f))
     }
 

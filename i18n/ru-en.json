@@ -309,5 +309,11 @@
 "Удалить навсегда": "Delete forever",
 "Удалить сделку?": "Delete trade?",
 "Цена изменилась: {p}": "The price changed: {p}",
-"Это необратимо. Точно удалить всё?": "This cannot be undone. Delete everything?"
+"Это необратимо. Точно удалить всё?": "This cannot be undone. Delete everything?",
+"Спот": "Spot",
+"Фьючерс": "Futures",
+"Пусто — будет выставлено автоматически с R:R 1:2.5": "Empty — set automatically with R:R 1:2.5",
+"SL и TP сохранены": "SL and TP saved",
+"Take-Profit: {p}": "Take-Profit: {p}",
+"Stop-Loss: {p}": "Stop-Loss: {p}"
 }

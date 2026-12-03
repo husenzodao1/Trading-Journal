@@ -23,6 +23,10 @@ object Instruments {
     }
     val featured: Map<String, InstrumentDto> = list.associateBy { it.symbol }
 
-    fun category(assetClass: String) = when (assetClass) { "crypto_perp" -> "crypto"; "forex" -> "forex"; "stock" -> "stock"; else -> "index_metal" }
+    fun isSpot(assetClass: String?) = assetClass == "crypto_spot" || assetClass == "forex" || assetClass == "stock"
+    /** "Spot" / "Futures" — market type label shown in search, trades and notes */
+    fun kind(assetClass: String?) = if (assetClass == null) "" else if (isSpot(assetClass)) "Спот" else "Фьючерс"
+    const val SPOT_MAX_LEV = 25
+    fun category(assetClass: String) = when (assetClass) { "crypto_perp", "crypto_spot" -> "crypto"; "forex" -> "forex"; "stock" -> "stock"; else -> "index_metal" }
     val CATEGORIES = listOf("featured" to "Асосӣ (60)", "crypto" to "Крипто", "forex" to "Форекс", "index_metal" to "Индекс ва Металл", "stock" to "Стокҳо")
 }

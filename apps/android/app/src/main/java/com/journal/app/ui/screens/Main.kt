@@ -56,6 +56,7 @@ import com.journal.app.domain.Fmt
 import com.journal.app.ui.AppViewModel
 import com.journal.app.ui.Screen
 import com.journal.app.ui.components.Chip
+import com.journal.app.ui.components.KindBadge
 import com.journal.app.ui.components.Field
 import com.journal.app.ui.components.Ic
 import com.journal.app.ui.components.IconBtn
@@ -171,9 +172,19 @@ private fun Header(vm: AppViewModel) {
         // Current balance — exactly in the centre of the header
         Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
             // Minimal green wallet mark next to the balance
+            // Equity in real time: closed balance + floating PnL of open trades, and (±% ±$) beside it
+            val floating = vm.floatingPnl()
+            val equity = balance + floating
             Icon(Ic.Wallet, tr("Баланс"), tint = C.Emerald, modifier = Modifier.size(18.dp))
-            com.journal.app.ui.components.CountUpText(balance, { Fmt.money(it) }, T.mono(16, FontWeight.SemiBold), key = balance, modifier = Modifier.padding(start = 8.dp))
-            if (live > 0) Text("  · $live", style = T.mono(10, color = C.Amber))
+            com.journal.app.ui.components.CountUpText(equity, { Fmt.money(it) }, T.mono(16, FontWeight.SemiBold), modifier = Modifier.padding(start = 8.dp))
+            if (live > 0) {
+                val col = if (floating >= 0) C.Emerald else C.Danger
+                val pct = if (balance != 0.0) floating / balance * 100 else 0.0
+                com.journal.app.ui.components.CountUpText(floating, { v -> " (${if (pct >= 0) "+" else ""}${String.format(java.util.Locale.US, "%.2f", if (floating == 0.0) 0.0 else v / balance * 100)}% ${Fmt.money(v, true)})" }, T.mono(10, color = col))
+                Box(Modifier.padding(start = 6.dp).clip(RoundedCornerShape(4.dp)).border(1.dp, C.Amber.copy(alpha = 0.5f), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp)) {
+                    Text("$live", style = T.mono(10, FontWeight.SemiBold, C.Amber))
+                }
+            }
         }
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
             // Settings appear only while the side menu is open (keeps the header clean)
@@ -253,7 +264,7 @@ fun TradesDrawer(vm: AppViewModel) {
         } else LazyColumn(Modifier.fillMaxSize()) {
             groups.forEach { (day, items) ->
                 item(key = "h$day") { DateHeader(Fmt.dateHeader(items.first().openedAt, tz), day == today) }
-                items(items, key = { it.id }) { t -> SwipeRow(onDelete = { cancel -> vm.tradeToDelete = t to cancel }) { TradeRow(t, t.id == vm.selectedId, dec, tz, !vm.isEditable(t)) { vm.select(t.id) } } }
+                items(items, key = { it.id }) { t -> SwipeRow(onDelete = { cancel -> vm.tradeToDelete = t to cancel }) { TradeRow(t, t.id == vm.selectedId, dec, tz, !vm.isEditable(t), vm.instrument(t.pair)?.assetClass) { vm.select(t.id) } } }
             }
             if (arch.isNotEmpty()) {
                 item(key = "arch") {
@@ -261,7 +272,7 @@ fun TradesDrawer(vm: AppViewModel) {
                         Icon(Ic.Smartphone, null, tint = C.TextMuted, modifier = Modifier.size(12.dp)); Text(tr("  АРХИВ ДАР ТЕЛЕФОН"), style = T.mono(10, color = C.TextMuted))
                     }
                 }
-                items(arch, key = { "a" + it.id }) { a -> vm.archivedTrade(a.id)?.let { t -> TradeRow(t, t.id == vm.selectedId, dec, tz, true) { vm.select(t.id) } } }
+                items(arch, key = { "a" + it.id }) { a -> vm.archivedTrade(a.id)?.let { t -> TradeRow(t, t.id == vm.selectedId, dec, tz, true, vm.instrument(t.pair)?.assetClass) { vm.select(t.id) } } }
             }
         }
     }
@@ -284,13 +295,14 @@ fun DateHeader(label: String, today: Boolean) {
 }
 
 @Composable
-private fun TradeRow(t: TradeDto, active: Boolean, dec: Int, tz: String, locked: Boolean, onClick: () -> Unit) {
+private fun TradeRow(t: TradeDto, active: Boolean, dec: Int, tz: String, locked: Boolean, assetClass: String? = null, onClick: () -> Unit) {
     val win = t.pnl >= 0
     Box(Modifier.fillMaxWidth().background(if (active) androidx.compose.ui.graphics.lerp(C.Surface, C.Elevated, 0.75f) else C.Surface).clickable(onClick = onClick).hairlineBottom()) {
         if (active) Box(Modifier.width(2.dp).height(58.dp).background(C.Emerald))
         Column(Modifier.padding(horizontal = 16.dp, vertical = 11.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(t.direction, style = T.mono(11, FontWeight.SemiBold, if (t.buy) C.Emerald else C.Danger))
+                KindBadge(assetClass, Modifier.padding(start = 6.dp))
                 Text("  ${Fmt.time(t.openedAt, tz)}  ", style = T.mono(11, color = C.TextSecondary))
                 Text(com.journal.app.domain.Session.entries.firstOrNull { it.name == t.session }?.short ?: "", style = T.mono(9, color = C.TextMuted), modifier = Modifier.surface(4.dp, C.Canvas).padding(horizontal = 5.dp, vertical = 1.dp))
                 if (t.status == "OPEN") Text("  OPEN", style = T.mono(9, color = C.Amber))

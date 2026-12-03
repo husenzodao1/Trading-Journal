@@ -9,7 +9,7 @@ import kotlin.math.round
 
 /** Математикаи универсалии савдо — айнан мисли packages/shared-types/src/math.ts */
 enum class AssetClass(val wire: String) {
-    CRYPTO_PERP("crypto_perp"), FOREX("forex"), STOCK("stock"), INDEX_FUTURE("index_future"), COMMODITY_FUTURE("commodity_future");
+    CRYPTO_PERP("crypto_perp"), CRYPTO_SPOT("crypto_spot"), FOREX("forex"), STOCK("stock"), INDEX_FUTURE("index_future"), COMMODITY_FUTURE("commodity_future");
     companion object { fun of(s: String?) = entries.firstOrNull { it.wire == s } ?: STOCK }
 }
 

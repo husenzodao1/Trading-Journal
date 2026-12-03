@@ -95,15 +95,20 @@ fun SidebarIcon(open: Boolean, tint: Color = C.TextSecondary) {
     }
 }
 
-/** Шумориш аз 0 бо EaseOutExpo (1 − 2^(−10t)) */
+/** Number that glides smoothly from its previous value to the new one (never restarts from 0) */
 @Composable
-fun CountUpText(value: Double, format: (Double) -> String, style: TextStyle, key: Any? = null, durationMs: Int = 800, modifier: Modifier = Modifier) {
-    val anim = remember(key) { Animatable(0f) }
-    LaunchedEffect(value, key) {
+fun CountUpText(value: Double, format: (Double) -> String, style: TextStyle, key: Any? = null, durationMs: Int = 450, modifier: Modifier = Modifier) {
+    val anim = remember { Animatable(value.toFloat()) }
+    var shown by remember { mutableStateOf(value) }
+    var from by remember { mutableStateOf(value) }
+    LaunchedEffect(value) {
+        if (value == shown) return@LaunchedEffect
+        from = shown
         anim.snapTo(0f)
-        anim.animateTo(1f, tween(durationMs, easing = { t -> if (t >= 1f) 1f else 1f - 2f.pow(-10f * t) }))
+        anim.animateTo(1f, tween(durationMs, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { shown = from + (value - from) * this.value }
+        shown = value
     }
-    Text(format(value * anim.value), style = style, modifier = modifier, maxLines = 1, overflow = TextOverflow.Clip)
+    Text(format(shown), style = style, modifier = modifier, maxLines = 1, overflow = TextOverflow.Clip)
 }
 
 @Composable
@@ -238,4 +243,16 @@ fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, 
         }
         if (value.isNotEmpty()) Icon(Ic.X, null, tint = C.TextMuted, modifier = Modifier.size(14.dp).tap { onChange("") })
     }
+}
+
+
+/** Small "Spot" / "Futures" badge */
+@androidx.compose.runtime.Composable
+fun KindBadge(assetClass: String?, modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier) {
+    val k = com.journal.app.domain.Instruments.kind(assetClass)
+    if (k.isEmpty()) return
+    val spot = k == "Спот"
+    val c = if (spot) androidx.compose.ui.graphics.Color(0xFF6EA8FE) else com.journal.app.ui.theme.C.Amber
+    androidx.compose.material3.Text(com.journal.app.i18n.tr(k), style = com.journal.app.ui.theme.T.mono(8, androidx.compose.ui.text.font.FontWeight.SemiBold, c),
+        modifier = modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(3.dp)).background(c.copy(alpha = 0.12f)).padding(horizontal = 4.dp, vertical = 1.dp), maxLines = 1)
 }

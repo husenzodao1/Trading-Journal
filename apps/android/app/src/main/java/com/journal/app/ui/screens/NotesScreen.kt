@@ -86,6 +86,7 @@ import com.journal.app.i18n.sortLabels
 import com.journal.app.i18n.tr
 import com.journal.app.ui.AppViewModel
 import com.journal.app.ui.NoteTarget
+import com.journal.app.ui.components.KindBadge
 import com.journal.app.ui.components.Emo
 import com.journal.app.ui.components.Emotion
 import com.journal.app.ui.components.Ic
@@ -225,19 +226,22 @@ private fun NoteCardRow(vm: AppViewModel, title: String, sub: String, body: Stri
                 val dir = listOf("BUY", "SELL").firstOrNull { title.endsWith(" $it") }
                 Text(if (dir != null) title.removeSuffix(" $dir").trim() else title, style = T.mono(12, FontWeight.SemiBold), maxLines = 1)
                 if (dir != null) Text(dir, style = T.mono(10, FontWeight.SemiBold, if (dir == "BUY") C.Emerald else C.Danger), modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(4.dp)).background((if (dir == "BUY") C.Emerald else C.Danger).copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 1.dp))
+                if (dir != null) KindBadge(vm.instrument(title.removeSuffix(" $dir").trim())?.assetClass, Modifier.padding(start = 5.dp))
                 Text("  $sub", style = T.mono(10, color = C.TextMuted))
                 Spacer(Modifier.weight(1f))
                 pnl?.let { Text(Fmt.money(it, true), style = T.mono(11, FontWeight.SemiBold, if (it >= 0) C.Emerald else C.Danger)) }
             }
             if (body.isNotBlank()) Text(body, style = T.sans(12, color = C.TextSecondary).copy(lineHeight = 17.sp), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-            // Emotion ──✎── tags
-            if (emo != null || tags.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (emo != null && mood != null) MoodPill(emo, mood, small = true)
-                if (emo != null && tags.isNotEmpty()) Row(Modifier.width(34.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f).height(1.dp).background(C.Active))
-                    Icon(Ic.Pencil, null, tint = C.TextMuted, modifier = Modifier.padding(start = 2.dp).size(10.dp))
+            // ─────────────── ✎   then emotion · tags underneath
+            if (emo != null || tags.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f).height(1.dp).background(C.Hairline))
+                    Icon(Ic.Pencil, null, tint = C.TextMuted, modifier = Modifier.padding(start = 6.dp).size(11.dp))
                 }
-                Row(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(5.dp)) { tags.take(if (emo != null) 2 else 3).forEach { TagPill(it, small = true) } }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (emo != null && mood != null) MoodPill(emo, mood, small = true)
+                    tags.take(if (emo != null) 2 else 3).forEach { TagPill(it, small = true) }
+                }
             }
         }
         shots.firstOrNull()?.let { s ->
@@ -366,7 +370,10 @@ fun NoteEditor(vm: AppViewModel, target: NoteTarget) {
         Row(Modifier.fillMaxWidth().height(52.dp).background(C.Canvas.copy(alpha = 0.92f)).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(Ic.ArrowLeft, tr("Назад"), size = 20.dp) { close() }
             Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                Text(trade?.let { "${it.pair}  ${it.direction}" } ?: tr("Заметка"), style = T.sans(14, FontWeight.SemiBold))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(trade?.let { "${it.pair}  ${it.direction}" } ?: tr("Заметка"), style = T.sans(14, FontWeight.SemiBold))
+                    trade?.let { KindBadge(vm.instrument(it.pair)?.assetClass, Modifier.padding(start = 6.dp)) }
+                }
                 val day = trade?.let { Fmt.dateShort(it.openedAt, vm.tz) + " · " + Fmt.time(it.openedAt, vm.tz) } ?: (savedNote?.day ?: Fmt.todayIso(vm.tz)).let { d -> val ld = LocalDate.parse(d); "${ld.dayOfMonth} ${Fmt.MONTHS_SHORT[ld.monthValue - 1]} ${ld.year}" }
                 Text(day, style = T.mono(10, color = C.TextMuted))
             }
@@ -594,11 +601,13 @@ private fun SheetButton(text: String, enabled: Boolean, onClick: () -> Unit) {
 private fun NoteText(vm: AppViewModel, shots: List<String>, editable: Boolean, body: String, onBody: (String) -> Unit) {
     val urls by signedUrls(vm, shots)
     var editing by remember { mutableStateOf(false) }
+    // The field reports «not focused» once when it appears — only a real focus loss ends editing
+    var hadFocus by remember { mutableStateOf(false) }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-    LaunchedEffect(editing) { if (editing) runCatching { focus.requestFocus() } }
+    LaunchedEffect(editing) { if (editing) { kotlinx.coroutines.delay(30); runCatching { focus.requestFocus() } } }
     Box(Modifier.fillMaxWidth().heightIn(min = 220.dp)) {
         if (editing && editable) BasicTextField(body, onBody, textStyle = T.sans(15, color = C.TextPrimary).copy(lineHeight = 22.sp), cursorBrush = SolidColor(C.Emerald),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp).focusRequester(focus).onFocusChanged { if (!it.isFocused && editing) editing = false },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp).focusRequester(focus).onFocusChanged { f -> if (f.isFocused) hadFocus = true else if (hadFocus && editing) { editing = false; hadFocus = false } },
             decorationBox = { inner -> Box { if (body.isEmpty()) Text(tr("Причина входа, структура рынка, что чувствовал, вывод…"), style = T.sans(15, color = C.TextMuted).copy(lineHeight = 22.sp)); inner() } })
         else Column(Modifier.fillMaxWidth().heightIn(min = 220.dp).then(if (editable) Modifier.clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { editing = true } else Modifier)) {
             if (body.isBlank()) Text(tr("Причина входа, структура рынка, что чувствовал, вывод…"), style = T.sans(15, color = C.TextMuted).copy(lineHeight = 22.sp))

@@ -344,7 +344,7 @@ fun CalendarScreen(vm: AppViewModel) {
                             Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(R2.Ctl)).background(if (s) C.Elevated else C.Canvas).border(1.dp, if (s) C.Emerald else C.Hairline, RoundedCornerShape(R2.Ctl)).clickable { sel = d }) {
                                 Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text("$d", style = T.mono(11, if (items != null) FontWeight.Medium else FontWeight.Normal, if (items != null) C.TextPrimary else C.TextMuted))
-                                    if (pnl != null) Text((if (pnl >= 0) "+" else "-") + abs(pnl).toInt(), style = T.mono(9, FontWeight.SemiBold, if (pnl >= 0) C.Emerald else C.Danger))
+                                    if (pnl != null) Text((if (pnl >= 0) "+$" else "-$") + abs(pnl).toInt(), style = T.mono(9, FontWeight.SemiBold, if (pnl >= 0) C.Emerald else C.Danger))
                                 }
                                 if (pnl != null) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp).background(if (pnl >= 0) C.Emerald else C.Danger))
                             }

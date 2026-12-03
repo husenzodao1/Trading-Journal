@@ -132,7 +132,9 @@ fun NewTradeDialog(vm: AppViewModel) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.weight(1f)) { Label(if (inst?.assetClass == "stock") tr("Саҳмия") else tr("Ҳаҷм (Лот)")); Field(lot, { lot = it }, Modifier.fillMaxWidth().height(FIELD_H)) }
-                Column(Modifier.weight(1f)) { Label(tr("Плечо")); InAppSelect(lev, LEVERAGES.map { it to "1:$it" }, { lev = it }, fill = true, modifier = Modifier.height(FIELD_H)) }
+                Column(Modifier.weight(1f)) { Label(tr("Плечо")); val levs = if (com.journal.app.domain.Instruments.isSpot(inst?.assetClass)) LEVERAGES.filter { it <= com.journal.app.domain.Instruments.SPOT_MAX_LEV } else LEVERAGES
+                    LaunchedEffect(levs) { if (lev > levs.last()) lev = levs.last() }
+                    InAppSelect(lev, levs.map { it to "1:$it" }, { lev = it }, fill = true, modifier = Modifier.height(FIELD_H)) }
                 if (!limit) Column(Modifier.weight(1f)) { Label(tr("Соат")); Field(time, { v -> val d = v.filter(Char::isDigit).take(4); time = if (d.length > 2) d.take(2) + ":" + d.drop(2) else d }, Modifier.fillMaxWidth().height(FIELD_H), placeholder = tr("ЧЧ:ДД")) }
             }
             Row(Modifier.fillMaxWidth().surface(R2.Ctl, C.Canvas).padding(horizontal = 12.dp, vertical = 10.dp)) {

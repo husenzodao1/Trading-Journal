@@ -55,7 +55,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-private val BADGE = mapOf("crypto_perp" to "PERP", "forex" to "FX", "stock" to "STK", "index_future" to "IDX", "commodity_future" to "CMD")
+private val BADGE = mapOf("crypto_perp" to "PERP", "crypto_spot" to "SPOT", "forex" to "FX", "stock" to "STK", "index_future" to "IDX", "commodity_future" to "CMD")
 
 /** Интихобгари универсалии асбоб: 60 пешфарз + ҷустуҷӯи зинда (220ms) дар OKX USDT-SWAP ва Yahoo */
 @Composable
@@ -131,7 +131,7 @@ private fun InstrumentRow(i: InstrumentDto, vm: AppViewModel, pinned: List<Strin
     val active = i.symbol == vm.activePair
     Row(Modifier.fillMaxWidth().background(if (active) C.Elevated else C.Surface).clickable { vm.setPair(i) }.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(i.symbol, style = T.mono(12, FontWeight.SemiBold, if (active) C.Emerald else C.TextPrimary), modifier = Modifier.width(96.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(i.displayName, style = T.sans(11, color = C.TextSecondary), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("${i.displayName} (${tr(com.journal.app.domain.Instruments.kind(i.assetClass))})", style = T.sans(11, color = C.TextSecondary), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(BADGE[i.assetClass] ?: "", style = T.mono(9, color = C.TextMuted), modifier = Modifier.padding(horizontal = 6.dp).surface(R2.Pill, C.Canvas).padding(horizontal = 5.dp, vertical = 1.dp))
         Icon(if (i.symbol in pinned) Ic.StarFilled else Ic.Star, tr("Пин"), tint = if (i.symbol in pinned) C.Amber else C.TextMuted, modifier = Modifier.size(14.dp).clickable { onPin(i.symbol) })
     }

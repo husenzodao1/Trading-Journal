@@ -1,11 +1,11 @@
 /**
  * Ҷустуҷӯи универсалӣ: каталоги маҳаллӣ + 500+ фючерсҳои OKX USDT-SWAP + Yahoo (стокҳо, ETF,
- * индексҳо, фючерсҳо, форекс). Spot-крипто ҳеҷ гоҳ баргардонида намешавад.
+ * индексҳо, фючерсҳо, форекс). Спот-крипто аз OKX SPOT (BTC-USDT) ҳамчун асбоби алоҳида.
  */
 import 'server-only';
-import { FEATURED_INSTRUMENTS, categoryOf, instrumentFromOkx, instrumentFromYahoo, type Instrument, type InstrumentCategory } from '@tj/shared';
+import { FEATURED_INSTRUMENTS, categoryOf, instrumentFromOkx, instrumentFromOkxSpot, instrumentFromYahoo, type Instrument, type InstrumentCategory } from '@tj/shared';
 import { serverClient } from '../supabase/server';
-import { listCryptoPerps } from './crypto';
+import { listCryptoPerps, listCryptoSpots } from './crypto';
 import { yahooSearch } from './yahoo';
 
 export interface SearchItem extends Instrument { origin: 'featured' | 'catalog' | 'okx' | 'yahoo' }
@@ -26,10 +26,12 @@ export async function searchInstruments(qRaw: string, cat?: InstrumentCategory |
   if (!q) return featuredList(cat);
   const Q = q.toUpperCase().replace(/[^A-Z0-9.^=\-_]/g, '');
 
-  const [catalog, crypto, yahoo] = await Promise.allSettled([
+  const noCrypto = !!cat && cat !== 'crypto' && cat !== 'featured';
+  const [catalog, crypto, yahoo, spots] = await Promise.allSettled([
     serverClient().from('instrument_catalog').select('*').or(`symbol.ilike.%${Q}%,display_name.ilike.%${q.replace(/[%,()]/g, '')}%`).limit(30),
     cat && cat !== 'crypto' && cat !== 'featured' ? Promise.resolve([]) : listCryptoPerps(),
     cat === 'crypto' ? Promise.resolve([]) : yahooSearch(q),
+    noCrypto ? Promise.resolve([]) : listCryptoSpots(),
   ]);
 
   const out = new Map<string, SearchItem>();
@@ -43,6 +45,12 @@ export async function searchInstruments(qRaw: string, cat?: InstrumentCategory |
     const items = crypto.value.map(instrumentFromOkx).filter((i) => i.symbol.includes(Q));
     items.sort((a, b) => rank(a.symbol, Q) - rank(b.symbol, Q));
     for (const i of items.slice(0, 25)) push(i, 'okx');
+  }
+  if (spots.status === 'fulfilled') {
+    const base = Q.replace(/-?USDT$/, '');
+    const items = spots.value.map(instrumentFromOkxSpot).filter((i) => i.symbol.replace('-', '').includes(base));
+    items.sort((a, b) => rank(a.symbol.replace('-', ''), Q) - rank(b.symbol.replace('-', ''), Q));
+    for (const i of items.slice(0, 12)) push(i, 'okx');
   }
   if (yahoo.status === 'fulfilled') for (const y of yahoo.value) push(instrumentFromYahoo(y), 'yahoo');
 

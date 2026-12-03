@@ -13,7 +13,7 @@ import { track } from '@/lib/client/telemetry';
 import { usePopover } from './ui/Popover';
 
 const TABS: InstrumentCategory[] = ['featured', 'crypto', 'forex', 'index_metal', 'stock'];
-const CLASS_BADGE: Record<string, string> = { crypto_perp: 'PERP', forex: 'FX', stock: 'STK', index_future: 'IDX', commodity_future: 'CMD' };
+const CLASS_BADGE: Record<string, string> = { crypto_perp: 'PERP', crypto_spot: 'SPOT', forex: 'FX', stock: 'STK', index_future: 'IDX', commodity_future: 'CMD' };
 
 export function InstrumentSelector() {
   const { open, toggle, close } = usePopover('instrument');

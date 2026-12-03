@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   computeMargin, computeGrossPnl, computeNetPnl, computeRR, classifySession, currentBalance,
-  disciplineScore, portfolioStats, FEATURED_INSTRUMENTS, FEATURED_BY_SYMBOL, instrumentFromYahoo,
+  disciplineScore, portfolioStats, FEATURED_INSTRUMENTS, FEATURED_BY_SYMBOL, instrumentFromYahoo, instrumentFromOkxSpot, isSpotClass,
   instrumentFromOkx, isOkxLinearUsdt, decimalsFromTick, okxInstId, TradeCreateSchema, type TradeMathInput,
 } from '../src';
 
@@ -107,7 +107,9 @@ describe('омор', () => {
 describe('ҳалкунандаи динамикӣ', () => {
   it('Yahoo EQUITY → stock', () => expect(instrumentFromYahoo({ symbol: 'AAPL', quoteType: 'EQUITY', shortname: 'Apple' })?.asset_class).toBe('stock'));
   it('Yahoo spot crypto рад', () => expect(instrumentFromYahoo({ symbol: 'BTC-USD', quoteType: 'CRYPTOCURRENCY' })).toBeNull());
-  it('Yahoo GC=F → XAUUSD (пешфарз)', () => expect(instrumentFromYahoo({ symbol: 'GC=F', quoteType: 'FUTURE' })?.symbol).toBe('XAUUSD'));
+  it('Yahoo GC=F → commodity future (XAUUSD is now OKX)', () => expect(instrumentFromYahoo({ symbol: 'GC=F', quoteType: 'FUTURE' })?.asset_class).toBe('commodity_future'));
+  it('OKX spot → crypto_spot', () => { const i = instrumentFromOkxSpot({ instId: 'BTC-USDT', tickSz: '0.1' }); expect([i.symbol, i.asset_class, i.provider, i.decimals]).toEqual(['BTC-USDT', 'crypto_spot', 'okx_spot', 1]); });
+  it('isSpotClass', () => expect([isSpotClass('crypto_spot'), isSpotClass('stock'), isSpotClass('crypto_perp'), isSpotClass('commodity_future')]).toEqual([true, true, false, false]));
   it('Yahoo ES=F → индекс', () => expect(instrumentFromYahoo({ symbol: 'RTY=F', quoteType: 'FUTURE' })?.asset_class).toBe('index_future'));
   it('Yahoo CURRENCY → forex JPY 3 рақам', () => expect(instrumentFromYahoo({ symbol: 'NZDJPY=X', quoteType: 'CURRENCY' })?.decimals).toBe(3));
   it('OKX tickSz → decimals ва instId', () => {

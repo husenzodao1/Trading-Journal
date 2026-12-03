@@ -60,8 +60,8 @@ export const TelemetrySchema = z.object({
 export const EnsureInstrumentSchema = z.object({
   symbol: SymbolSchema,
   display_name: z.string().max(120),
-  asset_class: z.enum(['crypto_perp', 'forex', 'stock', 'index_future', 'commodity_future']),
-  provider: z.enum(['okx_swap', 'yahoo', 'mt5']),
+  asset_class: z.enum(['crypto_perp', 'crypto_spot', 'forex', 'stock', 'index_future', 'commodity_future']),
+  provider: z.enum(['okx_swap', 'okx_spot', 'yahoo', 'mt5']),
   upstream_symbol: z.string().max(40),
   contract_size: num.positive(),
   decimals: z.coerce.number().int().min(0).max(10),
