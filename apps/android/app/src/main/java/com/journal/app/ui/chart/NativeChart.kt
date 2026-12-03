@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.draw.clip
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -85,6 +86,8 @@ fun NativeChart(
     livePnl: Double? = null,
     /** Open trade: drag the ENTRY line up/down to set SL / TP (kind = "sl" | "tp") */
     onLevelSet: ((kind: String, price: Double) -> Unit)? = null,
+    /** Drawing tools (pencil next to the fullscreen icon); drawings are saved per this key (the pair) */
+    drawKey: String? = null,
 ) {
     val tm = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -118,6 +121,18 @@ fun NativeChart(
     /** Level being dragged from the entry line: kind + price (null when idle) */
     var dragLevel by remember { mutableStateOf<Pair<String, Double>?>(null) }
     val scope = rememberCoroutineScope()
+    val livePnlNow by rememberUpdatedState(livePnl)
+    val decNow by rememberUpdatedState(decimals)
+    // ── Drawing tools ──
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var drawings by remember(drawKey) { mutableStateOf(drawKey?.let { DrawingStore.load(ctx, it) } ?: emptyList()) }
+    fun persist(l: List<Drawing>) { drawings = l; drawKey?.let { DrawingStore.save(ctx, it, l) } }
+    var toolsOpen by remember { mutableStateOf(false) }
+    var tool by remember { mutableStateOf<String?>(null) }          // tool being placed
+    var cursor by remember { mutableStateOf<Offset?>(null) }        // crosshair (px); null → centre
+    var firstPt by remember { mutableStateOf<DPoint?>(null) }       // first point of a 2-point tool
+    var selectedDraw by remember { mutableStateOf<String?>(null) }
+    val handleHit = with(density) { 22.dp.toPx() }
 
     var barsVisible by remember { mutableFloatStateOf(80f) }
     var rightIdx by remember { mutableFloatStateOf(0f) }
@@ -148,20 +163,85 @@ fun NativeChart(
 
     androidx.compose.foundation.layout.Box(modifier.fillMaxSize()) {
     Canvas(
-        Modifier.fillMaxSize().then(if (!interactive) Modifier else Modifier.pointerInput(Unit) {
+        Modifier.fillMaxSize().then(if (!interactive) Modifier else Modifier.pointerInput(drawKey) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 if (down.position.x < edge) return@awaitEachGesture // left edge stays for the drawer
                 val onAxis = down.position.x > size.width - axisW
                 val t0 = System.currentTimeMillis()
-                // Grabbing the ENTRY line of an open trade → set SL / TP by dragging
+                fun geo(): PlotGeo {
+                    val (lo0, hi0) = priceRange(dataNow, tradeNow, levelsNow, barsVisible, rightIdx, yShift, yScale)
+                    return PlotGeo(dataNow, size.width - axisW, size.height - timeH, lo0, hi0, rightIdx, barsVisible)
+                }
+                // 1) Placing a drawing: one finger steers the crosshair (relative, precise), a tap fixes a point
+                val placing = tool
+                if (placing != null && !onAxis) {
+                    var movedP = 0f; var multi = false
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        if (ev.changes.count { it.pressed } >= 2) multi = true
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) break
+                        val d = ch.positionChange()
+                        movedP += abs(d.x) + abs(d.y)
+                        if (!multi && movedP > tapSlop * 0.5f) {
+                            val g = geo(); val c = cursor ?: Offset(g.plotW / 2f, g.plotH / 2f)
+                            cursor = Offset((c.x + d.x).coerceIn(0f, g.plotW), (c.y + d.y).coerceIn(0f, g.plotH))
+                            ch.consume()
+                        }
+                    }
+                    if (!multi && movedP < tapSlop && System.currentTimeMillis() - t0 < 450) {
+                        val g = geo(); val pt = g.point(cursor ?: Offset(g.plotW / 2f, g.plotH / 2f))
+                        val first = firstPt
+                        val id = java.util.UUID.randomUUID().toString()
+                        when {
+                            DrawTools.onePoint(placing) -> { persist(drawings + Drawing(id, placing, pt)); selectedDraw = id; tool = null; cursor = null }
+                            first == null -> firstPt = pt
+                            else -> { persist(drawings + Drawing(id, placing, first, pt)); selectedDraw = id; tool = null; cursor = null; firstPt = null }
+                        }
+                    }
+                    return@awaitEachGesture
+                }
+                // 2) Selected drawing: drag a handle (point) or the whole drawing
+                val selD = drawings.firstOrNull { it.id == selectedDraw }
+                if (selD != null && !onAxis) {
+                    val g = geo()
+                    val hs = handles(selD, g)
+                    val hIdx = hs.indexOfFirst { hypot(it.x - down.position.x, it.y - down.position.y) < handleHit }
+                    if (hIdx >= 0 || hitDistance(selD, down.position, g) < lineHit) {
+                        val sa = g.at(selD.a); val sb = selD.b?.let { g.at(it) }
+                        var movedE = 0f
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!ch.pressed) break
+                            movedE += abs(ch.positionChange().x) + abs(ch.positionChange().y)
+                            if (movedE > slop * 0.5f) {
+                                ch.consume()
+                                val g2 = geo(); val dl = ch.position - down.position
+                                val cur = when (hIdx) {
+                                    0 -> selD.copy(a = g2.point(sa + dl))
+                                    1 -> selD.copy(b = sb?.let { g2.point(it + dl) })
+                                    else -> selD.copy(a = g2.point(sa + dl), b = sb?.let { g2.point(it + dl) })
+                                }
+                                drawings = drawings.map { if (it.id == cur.id) cur else it }
+                            }
+                        }
+                        if (movedE > slop * 0.5f) persist(drawings)
+                        else if (hIdx < 0) selectedDraw = null // tap on the selected drawing → deselect
+                        return@awaitEachGesture
+                    }
+                }
+                // Grabbing the ENTRY label of an open trade (only the label box, not the whole line) → set SL / TP by dragging
                 val trd = tradeNow
                 val grabEntry = run {
                     if (onAxis || trd == null || trd.pending || trd.closedAt != null || levelCb == null) return@run false
-                    val plotH0 = size.height - timeH
-                    val (lo0, hi0) = priceRange(dataNow, trd, levelsNow, barsVisible, rightIdx, yShift, yScale)
-                    val ye = (plotH0 * (1 - (trd.entry - lo0) / (hi0 - lo0))).toFloat()
-                    abs(down.position.y - ye) < lineHit
+                    val g = geo()
+                    val ye = g.y(trd.entry)
+                    val lab = tm.measure("ENTRY " + String.format(Locale.US, "%.${decNow}f", trd.entry), T.mono(9))
+                    val pnlW = livePnlNow?.let { tm.measure("+$" + String.format(Locale.US, "%,.2f", abs(it)), T.mono(9)).size.width + 16f } ?: 0f
+                    val left = g.plotW - lab.size.width - 14f - pnlW - 8f
+                    down.position.x >= left && down.position.x <= g.plotW && abs(down.position.y - ye) < lineHit
                 }
                 if (grabEntry && trd != null) {
                     var movedL = 0f
@@ -234,6 +314,13 @@ fun NativeChart(
                 val now = System.currentTimeMillis()
                 if (now - lastTap < 280) { fit(); lastTap = 0L; return@awaitEachGesture } // double tap → auto-fit
                 lastTap = now
+                // Tap on a drawing selects it; a tap elsewhere deselects
+                run {
+                    val g = geo()
+                    val hit = drawings.map { it to hitDistance(it, down.position, g) }.filter { it.second < lineHit }.minByOrNull { it.second }?.first
+                    if (hit != null) { selectedDraw = hit.id; return@awaitEachGesture }
+                    if (selectedDraw != null) { selectedDraw = null; return@awaitEachGesture }
+                }
                 val plotW = size.width - axisW
                 val plotH = size.height - timeH
                 val list = dataNow
@@ -255,6 +342,48 @@ fun NativeChart(
         }),
     ) {
         drawChart(tm, data, trade, decimals, levels, barsVisible, rightIdx, yShift, yScale, axisW, timeH, tz, pending, selectedPending, marked, bounce, livePnl, dragLevel)
+        if (data.isNotEmpty() && (drawings.isNotEmpty() || tool != null)) {
+            val (lo, hi) = priceRange(data, trade, levels, barsVisible, rightIdx, yShift, yScale)
+            val g = PlotGeo(data, size.width - axisW, size.height - timeH, lo, hi, rightIdx, barsVisible)
+            val cur = tool?.let { cursor ?: Offset(g.plotW / 2f, g.plotH / 2f) }
+            val preview = tool?.let { t -> cur?.let { c -> val p = g.point(c); if (DrawTools.onePoint(t)) Drawing("preview", t, p) else firstPt?.let { Drawing("preview", t, it, p) } } }
+            clipRect(0f, 0f, g.plotW, g.plotH) { drawDrawings(tm, drawings + listOfNotNull(preview), selectedDraw, g, decimals) }
+            cur?.let { c ->
+                val z = Instant.ofEpochSecond(g.point(c).t.toLong()).atZone(Fmt.zone(tz))
+                drawCrosshair(tm, c, g, decimals, axisW, String.format(Locale.US, "%d %s %02d:%02d", z.dayOfMonth, Fmt.MONTHS_SHORT[z.monthValue - 1], z.hour, z.minute))
+            }
+        }
+    }
+    // Pencil (drawing tools) next to the fullscreen icon; tools slide out to the right
+    if (interactive && drawKey != null) {
+        androidx.compose.foundation.layout.Row(Modifier.align(androidx.compose.ui.Alignment.TopStart).padding(start = 36.dp, top = 5.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            ToolBtn(com.journal.app.ui.components.Ic.Pencil, toolsOpen || tool != null) {
+                toolsOpen = !toolsOpen
+                if (!toolsOpen) { tool = null; cursor = null; firstPt = null }
+            }
+            androidx.compose.animation.AnimatedVisibility(toolsOpen,
+                enter = androidx.compose.animation.expandHorizontally(androidx.compose.animation.core.tween(220), expandFrom = androidx.compose.ui.Alignment.Start) + androidx.compose.animation.fadeIn(),
+                exit = androidx.compose.animation.shrinkHorizontally(androidx.compose.animation.core.tween(180), shrinkTowards = androidx.compose.ui.Alignment.Start) + androidx.compose.animation.fadeOut()) {
+                androidx.compose.foundation.layout.Row(Modifier.padding(start = 4.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).background(C.Canvas.copy(alpha = 0.88f))
+                    .border(1.dp, C.Hairline, androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).padding(1.dp)) {
+                    val icons = mapOf(DrawTools.TREND to com.journal.app.ui.components.Ic.TrendLine, DrawTools.RAY to com.journal.app.ui.components.Ic.RayLine, DrawTools.HLINE to com.journal.app.ui.components.Ic.HLine,
+                        DrawTools.VLINE to com.journal.app.ui.components.Ic.VLine, DrawTools.RECT to com.journal.app.ui.components.Ic.RectTool, DrawTools.FIB to com.journal.app.ui.components.Ic.Fib)
+                    DrawTools.ALL.forEach { t ->
+                        ToolBtn(icons.getValue(t), tool == t, plain = true) {
+                            if (tool == t) { tool = null; cursor = null; firstPt = null } else { tool = t; cursor = null; firstPt = null; selectedDraw = null }
+                        }
+                    }
+                    ToolBtn(com.journal.app.ui.components.Ic.Trash, false, plain = true, enabled = selectedDraw != null, onLong = { persist(emptyList()); selectedDraw = null }) {
+                        selectedDraw?.let { id -> persist(drawings.filter { it.id != id }); selectedDraw = null }
+                    }
+                }
+            }
+        }
+        androidx.compose.animation.AnimatedVisibility(tool != null, modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = 26.dp),
+            enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+            androidx.compose.material3.Text(if (firstPt == null && tool?.let { DrawTools.onePoint(it) } != true) com.journal.app.i18n.tr("Двигайте перекрестие и коснитесь — точка 1") else if (tool?.let { DrawTools.onePoint(it) } == true) com.journal.app.i18n.tr("Двигайте перекрестие и коснитесь") else com.journal.app.i18n.tr("Коснитесь — точка 2"),
+                style = T.sans(10, color = C.TextSecondary), modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).background(C.Canvas.copy(alpha = 0.85f)).padding(horizontal = 10.dp, vertical = 4.dp))
+        }
     }
     // Far from the present → a small «»» button (bottom-right) brings the chart back to the latest candle
     val away = interactive && data.isNotEmpty() && rightIdx < data.size - 1f - 6f
@@ -268,6 +397,17 @@ fun NativeChart(
             androidx.compose.material3.Icon(com.journal.app.ui.components.Ic.ChevronsRight, null, tint = C.TextPrimary, modifier = Modifier.size(15.dp))
         }
     }
+    }
+}
+
+/** Small square tool button (chart overlay) */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun ToolBtn(icon: androidx.compose.ui.graphics.vector.ImageVector, active: Boolean, plain: Boolean = false, enabled: Boolean = true, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(if (plain) 5.dp else 6.dp)
+    androidx.compose.foundation.layout.Box(Modifier.size(26.dp).clip(shape).background(if (active) C.Emerald.copy(alpha = 0.16f) else if (plain) Color.Transparent else C.Canvas.copy(alpha = 0.7f))
+        .combinedClickable(enabled = enabled, onLongClick = onLong, onClick = onClick), contentAlignment = androidx.compose.ui.Alignment.Center) {
+        androidx.compose.material3.Icon(icon, null, tint = if (active) C.Emerald else if (enabled) C.TextSecondary else C.TextMuted.copy(alpha = 0.5f), modifier = Modifier.size(14.dp))
     }
 }
 
@@ -319,7 +459,7 @@ private fun DrawScope.drawChart(
             drawRect((if (dragLevel.first == "tp") C.Emerald else C.Danger).copy(alpha = 0.2f), Offset(0f, min(ye, yd)), Size(plotW, abs(yd - ye)))
         }
         // Open trades show only the entry; SL/TP zones appear after tapping the entry (levels)
-        if (trade != null && !trade.pending && (trade.sl != null || trade.tp != null) && (!openTrade || levels) && dragLevel == null) {
+        if (trade != null && !trade.pending && (trade.sl != null || trade.tp != null) && levels && dragLevel == null) {
             val ei = data.indexOfLast { it.time <= trade.openedAt }
             if (ei >= 0) {
                 val xs = x(ei) - barW / 2
@@ -352,16 +492,15 @@ private fun DrawScope.drawChart(
             val ei = data.indexOfLast { it.time <= trade.openedAt }
             val buy = trade.direction == "BUY"
             if (ei in first..last && trade.openedAt < lastT + stepSec) {
+                // A small BUY / SELL block at the entry candle (BUY under the low, SELL over the high) — tap it to see the levels
                 val xx = x(ei); val col = if (buy) C.Emerald else C.Danger
-                val tip = if (buy) y(data[ei].low) + 8f else y(data[ei].high) - 8f
-                val p = Path().apply {
-                    moveTo(xx, tip)
-                    if (buy) { lineTo(xx - 7f, tip + 11f); lineTo(xx + 7f, tip + 11f) } else { lineTo(xx - 7f, tip - 11f); lineTo(xx + 7f, tip - 11f) }
-                    close()
-                }
-                drawPath(p, col)
-                val txt = tm.measure(trade.direction, T.mono(9, color = col))
-                drawText(txt, topLeft = Offset(xx - txt.size.width / 2f, if (buy) tip + 13f else tip - 13f - txt.size.height))
+                val txt = tm.measure(trade.direction, T.mono(8, androidx.compose.ui.text.font.FontWeight.SemiBold, C.Canvas))
+                val bw = txt.size.width + 8f * density; val bh = txt.size.height + 3f * density
+                val tip = if (buy) y(data[ei].low) + 3f * density else y(data[ei].high) - 3f * density
+                val by = if (buy) tip + 4f * density else tip - 4f * density - bh
+                drawPath(Path().apply { moveTo(xx, tip); lineTo(xx - 4f * density, if (buy) by else by + bh); lineTo(xx + 4f * density, if (buy) by else by + bh); close() }, col)
+                drawRoundRect(col, Offset(xx - bw / 2f, by), Size(bw, bh), androidx.compose.ui.geometry.CornerRadius(3f * density, 3f * density))
+                drawText(txt, topLeft = Offset(xx - txt.size.width / 2f, by + 1.5f * density))
             }
             trade.closedAt?.let { ca ->
                 val xi = data.indexOfLast { it.time <= ca }
@@ -417,9 +556,10 @@ private fun DrawScope.drawChart(
         tag(p.price, if (sel) C.TextPrimary else Color(0xFF8A909C), "LIMIT ${p.direction}", floatArrayOf(6f, 6f), if (sel) 2f else 1.2f)
         if (sel) { p.sl?.let { tag(it, C.Danger, "SL", floatArrayOf(10f, 8f)) }; p.tp?.let { tag(it, C.Emerald, "TP", floatArrayOf(10f, 8f)) } }
     }
-    if (trade != null && !trade.pending && (levels || (!openTrade && (trade.sl != null || trade.tp != null)) || openTrade)) {
-        if (!openTrade || levels) trade.sl?.let { tag(it, C.Danger, "SL", floatArrayOf(10f, 8f)) }
-        if (!openTrade || levels) trade.tp?.let { tag(it, C.Emerald, "TP", floatArrayOf(10f, 8f)) }
+    // Open trade: ENTRY always (SL/TP after a tap). Closed trade: everything hidden until its BUY/SELL marker is tapped.
+    if (trade != null && !trade.pending && (levels || openTrade)) {
+        if (levels) trade.sl?.let { tag(it, C.Danger, "SL", floatArrayOf(10f, 8f)) }
+        if (levels) trade.tp?.let { tag(it, C.Emerald, "TP", floatArrayOf(10f, 8f)) }
         dragLevel?.let { (k, p) -> tag(p, if (k == "tp") C.Emerald else C.Danger, k.uppercase(), floatArrayOf(10f, 8f), 1.6f) }
         if (data.indexOfLast { it.time <= trade.openedAt } >= 0 && trade.openedAt < lastT + stepSec) {
             tag(trade.entry, C.TextSecondary, "ENTRY", floatArrayOf(3f, 5f))
@@ -435,7 +575,6 @@ private fun DrawScope.drawChart(
                 drawText(pt, topLeft = Offset(bx + 5f, by + 3f))
             }
         }
-        if (trade.exit != null && trade.closedAt != null && trade.closedAt < lastT + stepSec) tag(trade.exit, if (trade.pnl >= 0) C.Emerald else C.Danger, "EXIT", floatArrayOf(3f, 5f))
     }
 
     // Last price

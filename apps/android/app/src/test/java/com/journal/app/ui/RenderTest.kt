@@ -76,6 +76,36 @@ class RenderTest {
         assertTrue("green=$green red=$red", green > 200 && red > 100)
     }
 
+    @Test fun chartRendersDrawings() {
+        val cs = candles()
+        val ctx = rule.activity
+        com.journal.app.ui.chart.DrawingStore.save(ctx, "T", listOf(
+            com.journal.app.ui.chart.Drawing("1", "trend", com.journal.app.ui.chart.DPoint(cs[95].time.toDouble(), cs[95].low), com.journal.app.ui.chart.DPoint(cs[150].time.toDouble(), cs[150].high)),
+            com.journal.app.ui.chart.Drawing("2", "rect", com.journal.app.ui.chart.DPoint(cs[110].time.toDouble(), cs[120].high + 4), com.journal.app.ui.chart.DPoint(cs[140].time.toDouble(), cs[120].low - 4)),
+            com.journal.app.ui.chart.Drawing("3", "hline", com.journal.app.ui.chart.DPoint(cs[100].time.toDouble(), cs[100].close)),
+            com.journal.app.ui.chart.Drawing("4", "fib", com.journal.app.ui.chart.DPoint(cs[105].time.toDouble(), cs[105].low), com.journal.app.ui.chart.DPoint(cs[125].time.toDouble(), cs[125].high)),
+        ))
+        val trade = ChartTrade("SELL", cs[100].close, cs[130].close, cs[100].close + 8, cs[100].close - 15, -40.0, cs[100].time, cs[130].time)
+        rule.setContent { JournalTheme { Box(Modifier.size(380.dp, 240.dp).testTag("shot")) { NativeChart(cs, trade, 2, false, null, "k", "Asia/Dushanbe", {}, drawKey = "T") } } }
+        save("drawings")
+    }
+
+    @Test fun dashboardCharts() {
+        fun r(p: Double, day: Int, tags: List<String> = emptyList()) = com.journal.app.ui.screens.Row4(p, 1.0, "2026-12-%02dT10:00:00Z".format(day), "London", null, tags, 50, "XAUUSD")
+        val groups = listOf(
+            "100%" to listOf(r(30.0, 1), r(-10.0, 3), r(40.0, 6)),
+            "Violations" to listOf(r(-20.0, 2), r(-30.0, 4), r(-34.6, 7)),
+            "#Liquidity" to listOf(r(-16.75, 3)), "#London" to listOf(r(-16.75, 3)), "#SMC" to listOf(r(-16.75, 3)),
+        )
+        rule.setContent { JournalTheme { Column(Modifier.size(380.dp, 460.dp).background(C.Surface).padding(16.dp).testTag("shot")) {
+            com.journal.app.ui.screens.GroupLines(groups, "Asia/Dushanbe")
+            androidx.compose.foundation.layout.Spacer(Modifier.height(16.dp))
+            com.journal.app.ui.screens.GroupDonut(groups)
+        } } }
+        rule.mainClock.advanceTimeBy(2000)
+        save("dashboard")
+    }
+
     @Test fun markdownRenders() {
         val md = "### Хулосаи савдо\nНатиҷа **мусбат** аст ва `R:R 1:2`.\n\n1. Даромад дар сатҳи дастгирӣ\n2. SL зери минимум\n\n- нуқтаи якум\n- нуқтаи дуюм\n\n| Нишондиҳанда | Қимат |\n|---|--:|\n| Win Rate | 62% |\n| PnL | +\$420 |"
         rule.setContent { JournalTheme { Column(Modifier.size(380.dp, 520.dp).background(C.Canvas).padding(16.dp).testTag("shot")) { Markdown(md, Modifier.fillMaxWidth()) } } }

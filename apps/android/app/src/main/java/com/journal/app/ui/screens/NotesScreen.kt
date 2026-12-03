@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -65,6 +66,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.ui.text.withStyle
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -232,15 +236,15 @@ private fun NoteCardRow(vm: AppViewModel, title: String, sub: String, body: Stri
                 pnl?.let { Text(Fmt.money(it, true), style = T.mono(11, FontWeight.SemiBold, if (it >= 0) C.Emerald else C.Danger)) }
             }
             if (body.isNotBlank()) Text(body, style = T.sans(12, color = C.TextSecondary).copy(lineHeight = 17.sp), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-            // ─────────────── ✎   then emotion · tags underneath
+            // Text → emotion → ────────── ✎ → tags  (the pen line separates the emotion from the tags)
             if (emo != null || tags.isNotEmpty()) {
-                Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (emo != null && mood != null) Box(Modifier.padding(top = 8.dp)) { MoodPill(emo, mood, small = true) }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f).height(1.dp).background(C.Hairline))
                     Icon(Ic.Pencil, null, tint = C.TextMuted, modifier = Modifier.padding(start = 6.dp).size(11.dp))
                 }
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (emo != null && mood != null) MoodPill(emo, mood, small = true)
-                    tags.take(if (emo != null) 2 else 3).forEach { TagPill(it, small = true) }
+                if (tags.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    tags.take(3).forEach { TagPill(it, small = true) }
                 }
             }
         }
@@ -557,10 +561,12 @@ private fun AddTextSheet(title: String, hint: String, onDismiss: () -> Unit, onD
 
 @Composable
 fun BottomSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    // The system navigation bar height, read in the activity (a dialog window does not always get it)
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     // A real window above the whole screen: dimmed backdrop + sheet sliding up from the bottom
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { w ->
-            LaunchedEffect(w) { w.setDimAmount(0f); w.setWindowAnimations(0) }
+            LaunchedEffect(w) { w.setDimAmount(0f); w.setWindowAnimations(0); w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE) }
         }
         var shown by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { shown = true }
@@ -570,7 +576,7 @@ fun BottomSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
             Column(Modifier.fillMaxWidth().graphicsLayer { translationY = (1f - a) * 260.dp.toPx() + drag }
                 // Pull the sheet down to close it
                 .pointerInput(Unit) { detectVerticalDragGestures(onDragEnd = { if (drag > 120f) onDismiss() else drag = 0f }, onDragCancel = { drag = 0f }) { ch, dy -> ch.consume(); drag = (drag + dy).coerceAtLeast(0f) } }.clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)).background(C.Surface)
-                .border(1.dp, C.Hairline, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)).tap {}.windowInsetsPadding(WindowInsets.navigationBars).imePadding().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                .border(1.dp, C.Hairline, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)).tap {}.imePadding().padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 22.dp + navBottom.coerceAtLeast(16.dp)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 4.dp).clip(RoundedCornerShape(50)).background(C.Active))
                 content()
             }
@@ -604,19 +610,117 @@ private fun NoteText(vm: AppViewModel, shots: List<String>, editable: Boolean, b
     // The field reports «not focused» once when it appears — only a real focus loss ends editing
     var hadFocus by remember { mutableStateOf(false) }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    var tfv by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(body, androidx.compose.ui.text.TextRange(body.length))) }
+    LaunchedEffect(body) { if (body != tfv.text) tfv = tfv.copy(text = body, selection = androidx.compose.ui.text.TextRange(body.length)) }
     LaunchedEffect(editing) { if (editing) { kotlinx.coroutines.delay(30); runCatching { focus.requestFocus() } } }
-    Box(Modifier.fillMaxWidth().heightIn(min = 220.dp)) {
-        if (editing && editable) BasicTextField(body, onBody, textStyle = T.sans(15, color = C.TextPrimary).copy(lineHeight = 22.sp), cursorBrush = SolidColor(C.Emerald),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp).focusRequester(focus).onFocusChanged { f -> if (f.isFocused) hadFocus = true else if (hadFocus && editing) { editing = false; hadFocus = false } },
-            decorationBox = { inner -> Box { if (body.isEmpty()) Text(tr("Причина входа, структура рынка, что чувствовал, вывод…"), style = T.sans(15, color = C.TextMuted).copy(lineHeight = 22.sp)); inner() } })
-        else Column(Modifier.fillMaxWidth().heightIn(min = 220.dp).then(if (editable) Modifier.clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { editing = true } else Modifier)) {
-            if (body.isBlank()) Text(tr("Причина входа, структура рынка, что чувствовал, вывод…"), style = T.sans(15, color = C.TextMuted).copy(lineHeight = 22.sp))
+    val hint = tr("Причина входа, структура рынка, что чувствовал, вывод…")
+    Column(Modifier.fillMaxWidth().heightIn(min = 220.dp)) {
+        if (editing && editable) {
+            // Formatting bar: wraps the selection (or inserts the markers at the cursor)
+            FormatBar { kind -> tfv = applyFormat(tfv, kind); onBody(tfv.text) }
+            BasicTextField(tfv, { v -> tfv = v; onBody(v.text) }, textStyle = T.sans(15, color = C.TextPrimary).copy(lineHeight = 22.sp), cursorBrush = SolidColor(C.Emerald),
+                visualTransformation = MarkdownLive,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp).focusRequester(focus).onFocusChanged { f -> if (f.isFocused) hadFocus = true else if (hadFocus && editing) { editing = false; hadFocus = false } },
+                decorationBox = { inner -> Box { if (tfv.text.isEmpty()) Text(hint, style = T.sans(15, color = C.TextMuted).copy(lineHeight = 22.sp)); inner() } })
+        } else Column(Modifier.fillMaxWidth().heightIn(min = 220.dp).then(if (editable) Modifier.clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { editing = true } else Modifier)) {
+            if (body.isBlank()) Text(hint, style = T.sans(15, color = C.TextMuted).copy(lineHeight = 22.sp))
+            val list = shots.map { urls[it] ?: localOrNull(it) }
             body.trim().split(Regex("\\n\\s*\\n")).filter { it.isNotBlank() }.forEachIndexed { pi, para ->
                 if (pi > 0) ParagraphDivider()
-                RichParagraph(para, shots.map { urls[it] ?: localOrNull(it) })
+                RichParagraph(para, list) { u -> vm.lightbox = u }
             }
         }
     }
+}
+
+/** B · I · S · code · quote — small bar above the text while editing */
+@Composable
+private fun FormatBar(onFormat: (String) -> Unit) {
+    Row(Modifier.padding(bottom = 8.dp).clip(RoundedCornerShape(R2.Ctl)).background(C.Surface).border(1.dp, C.Hairline, RoundedCornerShape(R2.Ctl)).padding(2.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        listOf(
+            "bold" to androidx.compose.ui.text.AnnotatedString("B", androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)),
+            "italic" to androidx.compose.ui.text.AnnotatedString("I", androidx.compose.ui.text.SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)),
+            "strike" to androidx.compose.ui.text.AnnotatedString("S", androidx.compose.ui.text.SpanStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough)),
+            "code" to androidx.compose.ui.text.AnnotatedString("</>"),
+            "quote" to androidx.compose.ui.text.AnnotatedString("❝"),
+        ).forEach { (k, label) ->
+            Box(Modifier.size(34.dp, 28.dp).clip(RoundedCornerShape(6.dp)).clickable { onFormat(k) }, contentAlignment = Alignment.Center) {
+                Text(label, style = (if (k == "code") T.mono(11, color = C.TextSecondary) else T.sans(14, color = C.TextSecondary)))
+            }
+        }
+    }
+}
+
+private fun applyFormat(v: androidx.compose.ui.text.input.TextFieldValue, kind: String): androidx.compose.ui.text.input.TextFieldValue {
+    val t = v.text; val s = v.selection.min; val e = v.selection.max
+    if (kind == "quote") {
+        val ls = t.lastIndexOf('\n', (s - 1).coerceAtLeast(0)).let { if (s == 0) 0 else if (it < 0) 0 else it + 1 }
+        val quoted = t.startsWith("> ", ls)
+        val nt = if (quoted) t.removeRange(ls, ls + 2) else t.substring(0, ls) + "> " + t.substring(ls)
+        val d = if (quoted) -2 else 2
+        return v.copy(text = nt, selection = androidx.compose.ui.text.TextRange((s + d).coerceAtLeast(ls), (e + d).coerceAtLeast(ls)))
+    }
+    val m = when (kind) { "bold" -> "**"; "italic" -> "*"; "strike" -> "~~"; else -> "`" }
+    val nt = t.substring(0, s) + m + t.substring(s, e) + m + t.substring(e)
+    return v.copy(text = nt, selection = if (s == e) androidx.compose.ui.text.TextRange(s + m.length) else androidx.compose.ui.text.TextRange(s + m.length, e + m.length))
+}
+
+/** **bold**  *italic*  ~~strike~~ (or ~strike~)  `code`  [n] picture */
+private val MD_TOKEN = Regex("""\*\*(.+?)\*\*|~~(.+?)~~|~([^~\s][^~]*?)~|`([^`]+)`|\*([^*\s][^*]*?)\*|\[(\d{1,2})]""")
+
+/** Live styling while typing: same characters (cursor positions stay exact), markers dimmed */
+private object MarkdownLive : androidx.compose.ui.text.input.VisualTransformation {
+    override fun filter(text: androidx.compose.ui.text.AnnotatedString): androidx.compose.ui.text.input.TransformedText {
+        val src = text.text
+        val out = androidx.compose.ui.text.AnnotatedString.Builder(src)
+        val dim = androidx.compose.ui.text.SpanStyle(color = C.TextMuted)
+        // Quote lines: grey
+        var i = 0
+        src.split('\n').forEach { line ->
+            if (line.startsWith(">")) { out.addStyle(androidx.compose.ui.text.SpanStyle(color = C.TextSecondary), i, i + line.length); out.addStyle(dim, i, i + 1) }
+            i += line.length + 1
+        }
+        MD_TOKEN.findAll(src).forEach { m ->
+            val r = m.range; val st = r.first; val en = r.last + 1
+            val g = m.groups
+            when {
+                g[1] != null -> { out.addStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold), st, en); out.addStyle(dim, st, st + 2); out.addStyle(dim, en - 2, en) }
+                g[2] != null -> { out.addStyle(androidx.compose.ui.text.SpanStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough), st + 2, en - 2); out.addStyle(dim, st, st + 2); out.addStyle(dim, en - 2, en) }
+                g[3] != null -> { out.addStyle(androidx.compose.ui.text.SpanStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough), st + 1, en - 1); out.addStyle(dim, st, st + 1); out.addStyle(dim, en - 1, en) }
+                g[4] != null -> { out.addStyle(androidx.compose.ui.text.SpanStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, background = C.Elevated, color = C.Amber), st, en) }
+                g[5] != null -> { out.addStyle(androidx.compose.ui.text.SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic), st, en); out.addStyle(dim, st, st + 1); out.addStyle(dim, en - 1, en) }
+                g[6] != null -> out.addStyle(androidx.compose.ui.text.SpanStyle(background = C.Emerald.copy(alpha = 0.16f), color = C.Emerald, fontWeight = FontWeight.SemiBold), st, en)
+            }
+        }
+        return androidx.compose.ui.text.input.TransformedText(out.toAnnotatedString(), androidx.compose.ui.text.input.OffsetMapping.Identity)
+    }
+}
+
+/** Inline markdown → styled text; «[n]» in a line becomes a tiny square of picture n */
+private fun androidx.compose.ui.text.AnnotatedString.Builder.appendMd(text: String, urls: List<String?>, inline: MutableMap<String, androidx.compose.foundation.text.InlineTextContent>) {
+    var last = 0
+    MD_TOKEN.findAll(text).forEach { m ->
+        append(text.substring(last, m.range.first))
+        val g = m.groups
+        when {
+            g[1] != null -> withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)) { appendMd(g[1]!!.value, urls, inline) }
+            g[2] != null || g[3] != null -> withStyle(androidx.compose.ui.text.SpanStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough, color = C.TextSecondary)) { appendMd((g[2] ?: g[3])!!.value, urls, inline) }
+            g[4] != null -> withStyle(androidx.compose.ui.text.SpanStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, background = C.Elevated, color = C.Amber, fontSize = 13.sp)) { append(" " + g[4]!!.value + " ") }
+            g[5] != null -> withStyle(androidx.compose.ui.text.SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)) { appendMd(g[5]!!.value, urls, inline) }
+            g[6] != null -> {
+                val n = g[6]!!.value.toInt(); val url = urls.getOrNull(n - 1)
+                if (url != null) {
+                    val id = "img$n"
+                    appendInlineContent(id, "[$n]")
+                    inline[id] = androidx.compose.foundation.text.InlineTextContent(androidx.compose.ui.text.Placeholder(20.sp, 20.sp, androidx.compose.ui.text.PlaceholderVerticalAlign.TextCenter)) {
+                        AsyncImage(url, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(3.dp)).border(1.dp, C.Hairline, RoundedCornerShape(3.dp)))
+                    }
+                } else append(m.value)
+            }
+        }
+        last = m.range.last + 1
+    }
+    append(text.substring(last))
 }
 
 /** Pictures: 16:9 in a swipeable full-width strip, 9:16 as tall tiles under it; each numbered (1, 2, 3…) */
@@ -679,27 +783,41 @@ private fun ParagraphDivider() {
     }
 }
 
-/** A paragraph where «[n]» becomes a tiny square thumbnail of picture n */
+/**
+ * A paragraph, line by line:
+ *  «> text»  → grey quote with a vertical bar on the left;
+ *  «[n] text» at the start of a line → square picture n with the text as its caption beside it;
+ *  otherwise inline markdown (bold, italic, strike, code, tiny [n] thumbnails).
+ */
 @Composable
-private fun RichParagraph(text: String, urls: List<String?>) {
-    val re = Regex("\\[(\\d{1,2})]")
-    val inline = mutableMapOf<String, androidx.compose.foundation.text.InlineTextContent>()
-    val annotated = androidx.compose.ui.text.buildAnnotatedString {
-        var last = 0
-        re.findAll(text).forEach { m ->
-            append(text.substring(last, m.range.first))
-            val n = m.groupValues[1].toInt()
-            val url = urls.getOrNull(n - 1)
-            if (url != null) {
-                val id = "img$n"
-                appendInlineContent(id, "[$n]")
-                inline[id] = androidx.compose.foundation.text.InlineTextContent(androidx.compose.ui.text.Placeholder(20.sp, 20.sp, androidx.compose.ui.text.PlaceholderVerticalAlign.TextCenter)) {
-                    AsyncImage(url, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(3.dp)).border(1.dp, C.Hairline, RoundedCornerShape(3.dp)))
-                }
-            } else append(m.value)
-            last = m.range.last + 1
+private fun RichParagraph(text: String, urls: List<String?>, onOpen: (String) -> Unit) {
+    val base = T.sans(15, color = C.TextPrimary).copy(lineHeight = 23.sp)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // Consecutive quote lines form one block
+        val blocks = mutableListOf<Pair<Boolean, MutableList<String>>>()
+        text.split('\n').forEach { l -> val q = l.trimStart().startsWith(">"); if (blocks.lastOrNull()?.first == q && q) blocks.last().second += l else blocks += q to mutableListOf(l) }
+        blocks.forEach { (quote, lines) ->
+            if (quote) Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).padding(vertical = 2.dp)) {
+                Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(C.Active))
+                MdText(lines.joinToString("\n") { it.trimStart().removePrefix(">").removePrefix(" ") }, urls, base.copy(color = C.TextSecondary), Modifier.padding(start = 10.dp))
+            } else lines.forEach { line ->
+                val lead = Regex("^\\s*\\[(\\d{1,2})]\\s*(.*)$").find(line)
+                val url = lead?.let { urls.getOrNull(it.groupValues[1].toInt() - 1) }
+                if (lead != null && url != null) Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
+                    Box(Modifier.size(64.dp).clip(RoundedCornerShape(R2.Ctl)).background(C.Surface).border(1.dp, C.Hairline, RoundedCornerShape(R2.Ctl)).clickable { onOpen(url) }) {
+                        AsyncImage(url, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        Text(lead.groupValues[1], style = T.mono(9, FontWeight.SemiBold, C.TextPrimary), modifier = Modifier.align(Alignment.BottomStart).padding(3.dp).clip(RoundedCornerShape(3.dp)).background(C.Canvas.copy(alpha = 0.75f)).padding(horizontal = 4.dp))
+                    }
+                    MdText(lead.groupValues[2], urls, base.copy(color = C.TextSecondary, fontSize = 14.sp, lineHeight = 20.sp), Modifier.padding(start = 10.dp).weight(1f))
+                } else if (line.isNotEmpty()) MdText(line, urls, base)
+            }
         }
-        append(text.substring(last))
     }
-    Text(annotated, inlineContent = inline, style = T.sans(15, color = C.TextPrimary).copy(lineHeight = 23.sp))
+}
+
+@Composable
+private fun MdText(text: String, urls: List<String?>, style: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier) {
+    val inline = remember(text, urls) { mutableMapOf<String, androidx.compose.foundation.text.InlineTextContent>() }
+    val annotated = remember(text, urls) { androidx.compose.ui.text.buildAnnotatedString { appendMd(text, urls, inline) } }
+    Text(annotated, inlineContent = inline, style = style, modifier = modifier)
 }

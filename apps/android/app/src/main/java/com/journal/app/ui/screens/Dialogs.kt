@@ -221,7 +221,7 @@ fun SettingsDialog(vm: AppViewModel) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(C.Hairline))
             when (wipeStep) {
                 0 -> Row(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(R2.Ctl)).border(1.dp, C.Danger.copy(alpha = 0.4f), RoundedCornerShape(R2.Ctl)).clickable { wipeStep = 1 }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Ic.Trash, null, tint = C.Danger, modifier = Modifier.size(14.dp)); Text("  " + tr("Удалить данные"), style = T.sans(13, FontWeight.Medium, C.Danger))
+                    Icon(Ic.Ban, null, tint = C.Danger, modifier = Modifier.size(14.dp)); Text("  " + tr("Удалить данные"), style = T.sans(13, FontWeight.Medium, C.Danger))
                 }
                 else -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(R2.Ctl)).background(C.Danger.copy(alpha = 0.07f)).border(1.dp, C.Danger.copy(alpha = 0.5f), RoundedCornerShape(R2.Ctl)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(if (wipeStep == 1) tr("Удалить все сделки, заметки, чаты и скриншоты?") else tr("Это необратимо. Точно удалить всё?"), style = T.sans(13, FontWeight.SemiBold, C.Danger))
@@ -237,10 +237,9 @@ fun SettingsDialog(vm: AppViewModel) {
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(R2.Ctl)).background(C.Canvas).border(1.dp, C.Hairline, RoundedCornerShape(R2.Ctl)).clickable { vm.settingsOpen = false; vm.api.auth.signOut() }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(R2.Ctl)).background(C.Canvas).border(1.dp, C.Hairline, RoundedCornerShape(R2.Ctl)).clickable { vm.settingsOpen = false; vm.api.auth.signOut() }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                 Icon(Ic.LogOut, null, tint = C.TextSecondary, modifier = Modifier.size(14.dp))
-                Text("  " + tr("Выйти"), style = T.sans(13, color = C.TextPrimary), modifier = Modifier.weight(1f))
-                vm.api.auth.email?.let { Text(it, style = T.mono(10, color = C.TextMuted), maxLines = 1) }
+                Text("  " + tr("Выйти"), style = T.sans(13, color = C.TextPrimary))
             }
         }
     }

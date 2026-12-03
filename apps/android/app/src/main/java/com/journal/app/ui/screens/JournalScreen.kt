@@ -168,11 +168,13 @@ fun JournalScreen(vm: AppViewModel) {
                 when {
                     e.entry -> { levels = !levels; info = null } // tap the entry line → show / hide SL & TP
                     e.pending != null -> { selPending = if (selPending?.id == e.pending.id) null else e.pending; info = null }
-                    info != null || selPending != null -> { info = null; selPending = null } // second tap hides the panel
-                    else -> { info = e.bar; if (e.near) levels = true }
+                    info != null || selPending != null -> { info = null; selPending = null; levels = false } // second tap hides the panel
+                    // Tap on the BUY/SELL marker shows entry / SL / TP; a tap anywhere else hides them again
+                    e.near -> { levels = true; info = null }
+                    else -> { levels = false; info = e.bar }
                 }
             }, modifier = Modifier.fillMaxSize(), pending = pendingLines, selectedPending = selPending?.id ?: trade?.takeIf { it.isPending }?.id,
-                marked = info?.time, onNeedOlder = { loadOlder() }, focus = trade?.let { Fmt.epoch(it.openedAt) }, livePnl = livePnlTop,
+                marked = info?.time, onNeedOlder = { loadOlder() }, drawKey = vm.activePair, focus = trade?.let { Fmt.epoch(it.openedAt) }, livePnl = livePnlTop,
                 onLevelSet = if (trade != null && trade.isOpen) { kind, price ->
                     val v = String.format(java.util.Locale.US, "%.${decimals}f", price).toDouble()
                     levels = true

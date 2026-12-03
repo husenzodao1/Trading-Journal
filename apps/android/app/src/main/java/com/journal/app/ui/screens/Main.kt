@@ -151,6 +151,7 @@ private fun Shell(vm: AppViewModel) {
             }
         }
     }
+    vm.tradeToClose?.let { t -> CloseConfirm(vm, t, vm.livePrices[t.pair], vm.instrument(t.pair)?.decimals ?: 2) { vm.tradeToClose = null } }
     if (vm.settingsOpen) SettingsDialog(vm)
     vm.lightbox?.let { src ->
         Box(Modifier.fillMaxSize().background(C.Canvas.copy(alpha = 0.95f)).tap { vm.lightbox = null }.padding(16.dp), contentAlignment = Alignment.Center) {
@@ -179,8 +180,8 @@ private fun Header(vm: AppViewModel) {
             com.journal.app.ui.components.CountUpText(equity, { Fmt.money(it) }, T.mono(16, FontWeight.SemiBold), modifier = Modifier.padding(start = 8.dp))
             if (live > 0) {
                 val col = if (floating >= 0) C.Emerald else C.Danger
-                val pct = if (balance != 0.0) floating / balance * 100 else 0.0
-                com.journal.app.ui.components.CountUpText(floating, { v -> " (${if (pct >= 0) "+" else ""}${String.format(java.util.Locale.US, "%.2f", if (floating == 0.0) 0.0 else v / balance * 100)}% ${Fmt.money(v, true)})" }, T.mono(10, color = col))
+                // Only the money change (the % made the header too tight)
+                com.journal.app.ui.components.CountUpText(floating, { v -> " (${Fmt.money(v, true)})" }, T.mono(10, color = col))
                 Box(Modifier.padding(start = 6.dp).clip(RoundedCornerShape(4.dp)).border(1.dp, C.Amber.copy(alpha = 0.5f), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp)) {
                     Text("$live", style = T.mono(10, FontWeight.SemiBold, C.Amber))
                 }
@@ -264,7 +265,11 @@ fun TradesDrawer(vm: AppViewModel) {
         } else LazyColumn(Modifier.fillMaxSize()) {
             groups.forEach { (day, items) ->
                 item(key = "h$day") { DateHeader(Fmt.dateHeader(items.first().openedAt, tz), day == today) }
-                items(items, key = { it.id }) { t -> SwipeRow(onDelete = { cancel -> vm.tradeToDelete = t to cancel }) { TradeRow(t, t.id == vm.selectedId, dec, tz, !vm.isEditable(t), vm.instrument(t.pair)?.assetClass) { vm.select(t.id) } } }
+                items(items, key = { it.id }) { t ->
+                    SwipeRow(onDelete = { cancel -> vm.tradeToDelete = t to cancel }, onHalf = if (t.isOpen) ({ vm.tradeToClose = t }) else null) {
+                        TradeRow(t, t.id == vm.selectedId, dec, tz, !vm.isEditable(t), vm.instrument(t.pair)?.assetClass, if (t.isOpen) vm.livePnl(t) else null, if (t.isOpen) vm.livePrices[t.pair] else null) { vm.select(t.id) }
+                    }
+                }
             }
             if (arch.isNotEmpty()) {
                 item(key = "arch") {
@@ -295,8 +300,10 @@ fun DateHeader(label: String, today: Boolean) {
 }
 
 @Composable
-private fun TradeRow(t: TradeDto, active: Boolean, dec: Int, tz: String, locked: Boolean, assetClass: String? = null, onClick: () -> Unit) {
-    val win = t.pnl >= 0
+private fun TradeRow(t: TradeDto, active: Boolean, dec: Int, tz: String, locked: Boolean, assetClass: String? = null, live: Double? = null, livePx: Double? = null, onClick: () -> Unit) {
+    // Open trade: PnL, R and price follow the market smoothly (not only after closing)
+    val pnl = live ?: t.pnl
+    val win = pnl >= 0
     Box(Modifier.fillMaxWidth().background(if (active) androidx.compose.ui.graphics.lerp(C.Surface, C.Elevated, 0.75f) else C.Surface).clickable(onClick = onClick).hairlineBottom()) {
         if (active) Box(Modifier.width(2.dp).height(58.dp).background(C.Emerald))
         Column(Modifier.padding(horizontal = 16.dp, vertical = 11.dp)) {
@@ -307,12 +314,17 @@ private fun TradeRow(t: TradeDto, active: Boolean, dec: Int, tz: String, locked:
                 Text(com.journal.app.domain.Session.entries.firstOrNull { it.name == t.session }?.short ?: "", style = T.mono(9, color = C.TextMuted), modifier = Modifier.surface(4.dp, C.Canvas).padding(horizontal = 5.dp, vertical = 1.dp))
                 if (t.status == "OPEN") Text("  OPEN", style = T.mono(9, color = C.Amber))
                 Spacer(Modifier.weight(1f))
-                Text(Fmt.money(t.pnl, true), style = T.mono(12, FontWeight.SemiBold, if (win) C.Emerald else C.Danger))
+                if (live != null) com.journal.app.ui.components.CountUpText(pnl, { Fmt.money(it, true) }, T.mono(12, FontWeight.SemiBold, if (win) C.Emerald else C.Danger))
+                else Text(Fmt.money(t.pnl, true), style = T.mono(12, FontWeight.SemiBold, if (win) C.Emerald else C.Danger))
             }
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${Fmt.price(t.entryPrice, dec)} → ${Fmt.price(t.exitPrice, dec)}", style = T.mono(11, color = C.TextMuted))
+                Text("${Fmt.price(t.entryPrice, dec)} → ", style = T.mono(11, color = C.TextMuted))
+                if (livePx != null) com.journal.app.ui.components.CountUpText(livePx, { Fmt.price(it, dec) }, T.mono(11, color = C.Amber))
+                else Text(Fmt.price(t.exitPrice, dec), style = T.mono(11, color = C.TextMuted))
                 Spacer(Modifier.weight(1f))
-                Text(Fmt.rr(t.rr), style = T.mono(11, color = if (win) C.Emerald else C.Danger))
+                val liveR = if (live != null && livePx != null && t.sl != null && t.sl != t.entryPrice) (livePx - t.entryPrice) / kotlin.math.abs(t.entryPrice - t.sl) * (if (t.buy) 1 else -1) else null
+                if (liveR != null) com.journal.app.ui.components.CountUpText(liveR, { Fmt.rr(it) }, T.mono(11, color = if (win) C.Emerald else C.Danger))
+                else Text(Fmt.rr(t.rr), style = T.mono(11, color = if (win) C.Emerald else C.Danger))
                 if (locked) Icon(Ic.Lock, null, tint = C.TextMuted, modifier = Modifier.padding(start = 6.dp).size(12.dp))
             }
         }

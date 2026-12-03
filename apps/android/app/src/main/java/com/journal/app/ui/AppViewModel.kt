@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import javax.inject.Inject
 
@@ -55,6 +57,15 @@ class AppViewModel @Inject constructor(
     val autoShots = androidx.compose.runtime.mutableStateMapOf<String, Int>()
     /** Live prices of pairs with open trades (refreshed every ~3s) — for the live balance */
     val livePrices = androidx.compose.runtime.mutableStateMapOf<String, Double>()
+
+    /** Open trade waiting for the close confirmation (half swipe in the trades list) */
+    var tradeToClose by mutableStateOf<TradeDto?>(null)
+    /** Floating PnL of one open trade at the latest price (null while no price yet) */
+    fun livePnl(t: TradeDto): Double? {
+        val px = livePrices[t.pair] ?: return null
+        val inst = instrument(t.pair)
+        return com.journal.app.domain.TradeMath.netPnl(com.journal.app.domain.MathInput(t.pair, com.journal.app.domain.AssetClass.of(inst?.assetClass), inst?.contractSize ?: 1.0, t.buy, t.entryPrice, px, t.sl, t.lot, t.leverage, t.commission, t.swap))
+    }
 
     /** Floating PnL of all open trades at the latest prices */
     fun floatingPnl(): Double = trades.value.filter { it.isOpen }.sumOf { t ->
@@ -188,11 +199,53 @@ class AppViewModel @Inject constructor(
         } catch (e: Exception) { showToast(e.message ?: tr("Хатогӣ")); onDone(false) }
     }
 
-    /** Бастани савдои кушода: нархи баромад — нархи ҷории бозор (дар сервер) */
+    /** Close an open trade at once at the last live price (the server confirms in the background) */
     fun closeTrade(id: String, onDone: () -> Unit = {}) = viewModelScope.launch {
-        try { journal.patch(id, kotlinx.serialization.json.buildJsonObject { put("status", kotlinx.serialization.json.JsonPrimitive("CLOSED")) }); showToast(tr("Савдо баста шуд")) }
-        catch (e: Exception) { showToast(e.message ?: tr("Хатогӣ")) }
-        onDone()
+        val t = trades.value.firstOrNull { it.id == id }
+        val px = t?.let { livePrices[it.pair] }
+        val server = kotlinx.serialization.json.buildJsonObject {
+            put("status", kotlinx.serialization.json.JsonPrimitive("CLOSED"))
+            px?.let { put("exit_price", kotlinx.serialization.json.JsonPrimitive(it)) }
+        }
+        if (t != null && px != null) {
+            val inst = instrument(t.pair)
+            val m = com.journal.app.domain.MathInput(t.pair, com.journal.app.domain.AssetClass.of(inst?.assetClass), inst?.contractSize ?: 1.0, t.buy, t.entryPrice, px, t.sl, t.lot, t.leverage, t.commission, t.swap)
+            val local = kotlinx.serialization.json.JsonObject(server + mapOf(
+                "closed_at" to kotlinx.serialization.json.JsonPrimitive(java.time.Instant.now().toString()),
+                "pnl" to kotlinx.serialization.json.JsonPrimitive(com.journal.app.domain.TradeMath.round2(com.journal.app.domain.TradeMath.netPnl(m))),
+            ))
+            merged(t, local)?.let { journal.upsertLocal(it) }
+        }
+        showToast(tr("Савдо баста шуд")); onDone()
+        sync(id, t) { api.patchTrade(id, server) }
+    }
+
+    /** Local copy of a trade with [body] applied (same JSON shape as the server) */
+    private fun merged(t: TradeDto, body: JsonObject): TradeDto? = runCatching {
+        val cur = api.json.encodeToJsonElement(TradeDto.serializer(), t) as JsonObject
+        api.json.decodeFromJsonElement(TradeDto.serializer(), JsonObject(cur + body))
+    }.getOrNull()
+
+    /** In-flight server writes per trade: the server copy is applied only after the last one returns */
+    private val inFlight = mutableMapOf<String, Int>()
+    private val syncLock = kotlinx.coroutines.sync.Mutex()
+    /** Runs a server write in order; on failure restores [before] and tells the user */
+    private fun sync(id: String, before: TradeDto?, call: suspend () -> TradeDto?) {
+        inFlight[id] = (inFlight[id] ?: 0) + 1
+        viewModelScope.launch {
+            syncLock.lock()
+            try {
+                val fresh = call()
+                if ((inFlight[id] ?: 1) <= 1 && fresh != null) journal.upsertLocal(fresh)
+            } catch (e: Exception) {
+                before?.let { journal.upsertLocal(it) }
+                showToast(e.message ?: tr("Хатогӣ"))
+                if ((e as? ApiException)?.status == 409) telemetry.log("locked_edit_attempt", activePair, id)
+            } finally {
+                inFlight[id] = ((inFlight[id] ?: 1) - 1).coerceAtLeast(0)
+                syncLock.unlock()
+            }
+        }
     }
 
     /** Cancel a pending limit order */
@@ -226,13 +279,39 @@ class AppViewModel @Inject constructor(
         autoShots.remove(t.id)
     }
 
-    /** Create or update a free note; returns the saved note */
-    suspend fun saveNote(existing: com.journal.app.data.remote.NoteDto?, body: JsonObject): com.journal.app.data.remote.NoteDto? = try {
-        val saved = if (existing == null || existing.id.isBlank()) api.createNote(api.json.decodeFromJsonElement(com.journal.app.data.remote.NoteDto.serializer(), body))
-            else api.patchNote(existing.id, body)
-        journal.notes.value = listOf(saved) + journal.notes.value.filter { it.id != saved.id }
-        saved
-    } catch (e: Exception) { showToast(e.message ?: tr("Хатогӣ")); null }
+    /** Notes being created on the server: temporary local id → the request */
+    private val noteCreates = mutableMapOf<String, kotlinx.coroutines.Deferred<com.journal.app.data.remote.NoteDto?>>()
+    private val noteLock = kotlinx.coroutines.sync.Mutex()
+    private val realIds = mutableMapOf<String, String>()
+    private suspend fun realNoteId(id: String): String? = if (id.startsWith("local-")) realIds[id] ?: noteCreates[id]?.await()?.id else id
+
+    /** Create or update a free note: the list changes at once, the server is updated in the background */
+    fun saveNote(existing: com.journal.app.data.remote.NoteDto?, body: JsonObject): com.journal.app.data.remote.NoteDto? {
+        val ser = com.journal.app.data.remote.NoteDto.serializer()
+        val base = existing?.let { api.json.encodeToJsonElement(ser, it) as JsonObject } ?: JsonObject(emptyMap())
+        val id = existing?.id?.takeIf { it.isNotBlank() }?.let { realIds[it] ?: it } ?: "local-${java.util.UUID.randomUUID()}"
+        val local = runCatching { api.json.decodeFromJsonElement(ser, JsonObject(base + body + ("id" to kotlinx.serialization.json.JsonPrimitive(id)))) }.getOrNull() ?: return null
+        val prev = journal.notes.value
+        journal.notes.value = listOf(local) + prev.filter { it.id != id && it.id != existing?.id }
+        if (existing == null || existing.id.isBlank()) {
+            noteCreates[id] = viewModelScope.async {
+                noteLock.withLock {
+                    try {
+                        val saved = api.createNote(api.json.decodeFromJsonElement(ser, body))
+                        realIds[id] = saved.id
+                        journal.notes.value = journal.notes.value.map { if (it.id == id) saved.copy(body = it.body, title = it.title, mood = it.mood, tags = it.tags, screenshotPaths = it.screenshotPaths) else it }
+                        saved
+                    } catch (e: Exception) { journal.notes.value = journal.notes.value.filter { it.id != id }; showToast(e.message ?: tr("Хатогӣ")); null }
+                }
+            }
+        } else viewModelScope.launch {
+            val real = realNoteId(id) ?: return@launch
+            noteLock.withLock {
+                try { api.patchNote(real, body) } catch (e: Exception) { showToast(e.message ?: tr("Хатогӣ")) }
+            }
+        }
+        return local
+    }
 
     /** Settings → Delete data: everything on the server and in the local cache */
     suspend fun wipeAll(): Boolean = try {
@@ -243,31 +322,45 @@ class AppViewModel @Inject constructor(
         showToast(tr("Все данные удалены")); true
     } catch (e: Exception) { showToast(e.message ?: tr("Хатогӣ")); false }
 
-    /** Swipe-to-delete of a trade (after confirmation) */
-    suspend fun deleteTrade(id: String): Boolean = try {
-        api.deleteTrade(id); journal.removeLocal(listOf(id))
+    /** Swipe-to-delete of a trade (after confirmation): gone at once; the balance keeps its result */
+    suspend fun deleteTrade(id: String): Boolean {
+        val t = trades.value.firstOrNull { it.id == id }
+        val pnl = t?.takeIf { it.status == "CLOSED" }?.pnl ?: 0.0
+        val prof = profile.value
+        journal.removeLocal(listOf(id))
+        if (pnl != 0.0 && prof != null) journal.profile.value = prof.copy(manualBalance = com.journal.app.domain.TradeMath.round2(prof.manualBalance + pnl))
         if (selectedId == id) selectedId = trades.value.firstOrNull { it.pair == activePair && it.id != id }?.id
-        showToast(tr("Сделка удалена")); true
-    } catch (e: Exception) { showToast(e.message ?: tr("Хатогӣ")); false }
-
-    suspend fun deleteNote(id: String) = runCatching { api.delete("/api/notes/$id"); journal.notes.value = journal.notes.value.filter { it.id != id } }.isSuccess
-
-    /** patch бо интизорӣ (барои нишонаи «сабт…») */
-    suspend fun patchNow(id: String, body: JsonObject, ok: String? = null): Boolean = try {
-        journal.patch(id, body); ok?.let(::showToast); true
-    } catch (e: Exception) {
-        showToast(e.message ?: tr("Хатогӣ"))
-        if ((e as? ApiException)?.status == 409) telemetry.log("locked_edit_attempt", activePair, id)
-        false
-    }
-
-    fun patch(id: String, body: JsonObject, ok: String? = null) = viewModelScope.launch {
-        try { journal.patch(id, body); ok?.let(::showToast) }
-        catch (e: Exception) {
-            showToast(e.message ?: tr("Хатогӣ"))
-            if ((e as? ApiException)?.status == 409) telemetry.log("locked_edit_attempt", activePair, id)
+        showToast(tr("Сделка удалена"))
+        viewModelScope.launch {
+            try { api.deleteTrade(id) } catch (e: Exception) {
+                t?.let { journal.upsertLocal(it) }; if (prof != null) journal.profile.value = prof
+                showToast(e.message ?: tr("Хатогӣ"))
+            }
         }
+        return true
     }
+
+    /** Delete a note at once; restored if the server refuses */
+    suspend fun deleteNote(id: String): Boolean {
+        val prev = journal.notes.value
+        val rid = realIds[id] ?: id
+        journal.notes.value = prev.filter { it.id != id && it.id != rid }
+        viewModelScope.launch {
+            try { realNoteId(id)?.let { api.delete("/api/notes/$it") } } catch (e: Exception) { journal.notes.value = prev; showToast(e.message ?: tr("Хатогӣ")) }
+        }
+        return true
+    }
+
+    /** Optimistic patch: the local copy changes instantly (works on a slow network), the server follows */
+    suspend fun patchNow(id: String, body: JsonObject, ok: String? = null): Boolean {
+        val before = trades.value.firstOrNull { it.id == id }
+        before?.let { b -> merged(b, body)?.let { journal.upsertLocal(it) } }
+        ok?.let(::showToast)
+        sync(id, before) { api.patchTrade(id, body) }
+        return true
+    }
+
+    fun patch(id: String, body: JsonObject, ok: String? = null) = viewModelScope.launch { patchNow(id, body, ok) }
     fun lock(id: String) = viewModelScope.launch {
         try { journal.lock(id); showToast(tr("Қулф карда шуд")); telemetry.log("trade_lock", activePair, id) } catch (e: Exception) { showToast(e.message ?: tr("Хатогӣ")) }
     }

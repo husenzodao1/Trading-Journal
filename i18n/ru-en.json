@@ -315,5 +315,8 @@
 "Пусто — будет выставлено автоматически с R:R 1:2.5": "Empty — set automatically with R:R 1:2.5",
 "SL и TP сохранены": "SL and TP saved",
 "Take-Profit: {p}": "Take-Profit: {p}",
-"Stop-Loss: {p}": "Stop-Loss: {p}"
+"Stop-Loss: {p}": "Stop-Loss: {p}",
+"Двигайте перекрестие и коснитесь — точка 1": "Move the crosshair and tap — point 1",
+"Двигайте перекрестие и коснитесь": "Move the crosshair and tap",
+"Коснитесь — точка 2": "Tap — point 2"
 }

@@ -68,11 +68,21 @@ export const PATCH = route(async (req: Request, { params }: Ctx) => {
 });
 
 export const DELETE = route(async (req: Request, { params }: Ctx) => {
-  const { sb } = await requireUser(req);
+  const { sb, user } = await requireUser(req);
   const { id } = await params;
-  const { data: cur } = await sb.from('trades').select('screenshot_paths').eq('id', uuid(id)).maybeSingle();
+  const { data: cur } = await sb.from('trades').select('screenshot_paths,status,pnl').eq('id', uuid(id)).maybeSingle();
   const { error } = await sb.from('trades').delete().eq('id', id);
   if (error) throw error;
+  // The balance keeps the result of a deleted closed trade: its PnL moves into the starting balance
+  const pnl = cur?.status === 'CLOSED' ? Number(cur.pnl ?? 0) : 0;
+  let balance: number | null = null;
+  if (pnl && Number.isFinite(pnl)) {
+    const { data: prof } = await sb.from('profiles').select('manual_balance').eq('id', user.id).single();
+    if (prof) {
+      balance = Math.round((Number(prof.manual_balance) + pnl) * 100) / 100;
+      await sb.from('profiles').update({ manual_balance: balance }).eq('id', user.id);
+    }
+  }
   if (cur?.screenshot_paths?.length) await sb.storage.from('trade-media').remove(cur.screenshot_paths);
-  return ok({ deleted: true });
+  return ok({ deleted: true, manual_balance: balance });
 });

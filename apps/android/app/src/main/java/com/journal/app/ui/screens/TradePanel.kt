@@ -82,7 +82,8 @@ fun TradeActions(vm: AppViewModel, openTrades: List<TradeDto>, livePrice: Double
                 // Tap → close (with confirmation); long press → set TP / SL
                 Column(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(R2.Card)).background(C.Danger.copy(alpha = 0.07f))
                     .border(1.dp, C.Danger.copy(alpha = 0.4f), RoundedCornerShape(R2.Card)).combinedClickable(onLongClick = { editing = t }) { closing = t }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Text(tr("Закрыть сделку"), style = T.mono(13, FontWeight.SemiBold, C.Danger))
+                    // Same type as the BUY / SELL blocks: mono, semibold, capitals
+                    Text(tr("Закрыть сделку").uppercase(), style = T.mono(13, FontWeight.SemiBold, C.Danger))
                     Spacer(Modifier.height(3.dp))
                     Text("${t.pair} ${t.direction} ${trimLot(t.lot)} · ${Fmt.time(t.openedAt, vm.tz)} · ${Fmt.price(t.entryPrice, dec)}", style = T.mono(10, color = C.TextSecondary))
                 }
@@ -236,7 +237,7 @@ private fun SheetBox(label: String, v: String, on: (String) -> Unit, modifier: M
 
 /** «Close trade?»  entry → current price, with the PnL at that price */
 @Composable
-private fun CloseConfirm(vm: AppViewModel, t: TradeDto, live: Double?, dec: Int, onDone: () -> Unit) {
+internal fun CloseConfirm(vm: AppViewModel, t: TradeDto, live: Double?, dec: Int, onDone: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     BottomSheet(onDone) {
         Text(tr("Закрыть сделку?"), style = T.sans(15, FontWeight.SemiBold))

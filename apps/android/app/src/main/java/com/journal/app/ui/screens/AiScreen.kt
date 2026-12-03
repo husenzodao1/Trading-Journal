@@ -251,7 +251,9 @@ private fun ConvRow(c: ConversationDto, active: Boolean, tz: String, onClick: ()
  * Агар то охир (>55% паҳно) ё бо суръат (>0.6 px/ms) кашида шавад — нест мешавад; вагарна бо пружина бармегардад.
  */
 @Composable
-internal fun SwipeRow(onDelete: (cancel: () -> Unit) -> Unit, shape: androidx.compose.ui.graphics.Shape = androidx.compose.ui.graphics.RectangleShape, content: @Composable () -> Unit) {
+internal fun SwipeRow(onDelete: (cancel: () -> Unit) -> Unit, shape: androidx.compose.ui.graphics.Shape = androidx.compose.ui.graphics.RectangleShape,
+    /** Two-stage swipe: half way → this action (amber «Закрыть»), all the way → delete (red) */
+    onHalf: (() -> Unit)? = null, content: @Composable () -> Unit) {
     val offset = remember { Animatable(0f) }
     var width by remember { mutableStateOf(1f) }
     var removed by remember { mutableStateOf(false) }
@@ -285,7 +287,12 @@ internal fun SwipeRow(onDelete: (cancel: () -> Unit) -> Unit, shape: androidx.co
             if (!locked) return@awaitEachGesture
             val v = vt.calculateVelocity().x / 1000f
             val x = (start + dx).coerceIn(0f, width)
-            if (x > width * 0.55f || (v > 0.6f && x > width * 0.12f)) {
+            val halfCb = onHalf
+            if (halfCb != null && x < width * 0.6f && x > width * 0.22f) {
+                // Half swipe: spring back and ask to close
+                scope.launch { offset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)) }
+                halfCb()
+            } else if (if (halfCb != null) x >= width * 0.6f else (x > width * 0.55f || (v > 0.6f && x > width * 0.12f))) {
                 removed = true
                 scope.launch {
                     offset.animateTo(width, tween((260 - v * 60).roundToInt().coerceIn(120, 260), easing = FastOutSlowInEasing))
@@ -297,11 +304,15 @@ internal fun SwipeRow(onDelete: (cancel: () -> Unit) -> Unit, shape: androidx.co
     }) {
         // Блоки сурх бо нишонаи сабад; ҳарчи бештар кашида шавад, ҳамон қадар равшантар
         // Red block under the row: «Удалить» → morphs into ✓ when dragged almost to the end
-        val armed = progress > 0.55f
-        Box(Modifier.matchParentSize().background(C.Danger.copy(alpha = 0.35f + 0.65f * progress)).padding(start = 18.dp), contentAlignment = Alignment.CenterStart) {
-            AnimatedContent(armed, transitionSpec = { (fadeIn(tween(160)) + scaleIn(tween(200), initialScale = 0.6f)) togetherWith (fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.6f)) }, label = "del") { a ->
+        val twoStage = onHalf != null
+        val armed = progress > (if (twoStage) 0.6f else 0.55f)
+        // Two-stage: amber «Закрыть» until 60 %, then red «Удалить»
+        val stage = if (!twoStage) 2 else if (armed) 2 else 1
+        val bg by androidx.compose.animation.animateColorAsState(if (stage == 1) C.Amber else C.Danger, tween(160), label = "swipeBg")
+        Box(Modifier.matchParentSize().background(bg.copy(alpha = 0.35f + 0.65f * progress)).padding(start = 18.dp), contentAlignment = Alignment.CenterStart) {
+            AnimatedContent(stage to (armed && !twoStage), transitionSpec = { (fadeIn(tween(160)) + scaleIn(tween(200), initialScale = 0.6f)) togetherWith (fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.6f)) }, label = "del") { (st, a) ->
                 if (a) Icon(Ic.Check, tr("Удалить"), tint = C.TextPrimary, modifier = Modifier.size(18.dp))
-                else Text(tr("Удалить"), style = T.sans(12, FontWeight.SemiBold, C.TextPrimary))
+                else Text(if (st == 1) tr("Закрыть") else tr("Удалить"), style = T.sans(12, FontWeight.SemiBold, if (st == 1) C.Canvas else C.TextPrimary))
             }
         }
         Box(Modifier.offset { IntOffset(offset.value.roundToInt(), 0) }) { content() }
