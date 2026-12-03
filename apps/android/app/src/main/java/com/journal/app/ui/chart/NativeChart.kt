@@ -297,7 +297,8 @@ private fun DrawScope.drawChart(
     drawLine(C.Hairline, Offset(0f, plotH), Offset(size.width, plotH), 1f)
 
     // Time axis (≈ 4 labels)
-    val step = max(1, ((last - first) / 4f).toInt())
+    // At least ~64dp between time labels, whatever the zoom or number of candles
+    val step = max(max(1, ((last - first) / 4f).toInt()), kotlin.math.ceil(64.dp.toPx() / barW).toInt())
     var i = first + step / 2
     while (i <= last) {
         val xx = x(i)

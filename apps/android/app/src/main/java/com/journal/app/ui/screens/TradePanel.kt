@@ -54,6 +54,9 @@ import java.util.Locale
 
 private fun num(s: String) = s.replace(',', '.').trim().toDoubleOrNull()
 
+/** Last values typed in the quick panel (per pair + side) — kept until the app is closed */
+private val lastInput = mutableMapOf<String, Triple<String, String, String>>()
+
 /**
  * Under the chart: «Close trade» (swipe left/right between open positions — the chart follows)
  * and two minimal BUY / SELL blocks that open a compact bottom panel (lot, TP, SL) and trade at market.
@@ -112,9 +115,11 @@ private fun MarketOrderSheet(vm: AppViewModel, side: String, dec: Int, onDone: (
     val profile = vm.profile.value
     val inst = vm.instrument(vm.activePair)
     val last = vm.trades.value.firstOrNull { it.pair == vm.activePair }
-    var lot by remember { mutableStateOf(last?.let { trimLot(it.lot) } ?: if (inst?.assetClass == "stock") "10" else "0.10") }
-    var tp by remember { mutableStateOf("") }
-    var sl by remember { mutableStateOf("") }
+    val mem = lastInput["${vm.activePair}:$side"]
+    var lot by remember { mutableStateOf(mem?.first ?: last?.let { trimLot(it.lot) } ?: if (inst?.assetClass == "stock") "10" else "0.10") }
+    var tp by remember { mutableStateOf(mem?.second ?: "") }
+    var sl by remember { mutableStateOf(mem?.third ?: "") }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { lastInput["${vm.activePair}:$side"] = Triple(lot, tp, sl) } }
     var shown by remember { mutableStateOf<Double?>(null) }
     var busy by remember { mutableStateOf(false) }
     var changed by remember { mutableStateOf<Pair<Double, Double>?>(null) }
@@ -173,7 +178,6 @@ private fun SheetBox(label: String, v: String, on: (String) -> Unit, modifier: M
     Column(modifier.height(60.dp).clip(RoundedCornerShape(R2.Ctl)).background(C.Canvas).border(1.dp, C.Hairline, RoundedCornerShape(R2.Ctl)).padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.SpaceBetween) {
         Text(label, style = T.sans(10, color = C.TextMuted))
         Box {
-            if (v.isEmpty()) Text("—", style = T.mono(14, color = C.TextMuted))
             BasicTextField(v, { on(it.take(16)) }, singleLine = true, textStyle = T.mono(14, FontWeight.Medium, color), cursorBrush = SolidColor(C.Emerald), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
         }
     }

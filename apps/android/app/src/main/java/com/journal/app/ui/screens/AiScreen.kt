@@ -231,7 +231,7 @@ private fun HistoryDrawer(vm: AppViewModel, q: String, onQ: (String) -> Unit, on
 @Composable
 private fun ConvRow(c: ConversationDto, active: Boolean, tz: String, onClick: () -> Unit) {
     val strong = active || c.unread
-    Box(Modifier.fillMaxWidth().background(if (active) C.Elevated.copy(alpha = 0.75f) else C.Surface).clickable(onClick = onClick).hairlineBottom()) {
+    Box(Modifier.fillMaxWidth().background(if (active) androidx.compose.ui.graphics.lerp(C.Surface, C.Elevated, 0.75f) else C.Surface).clickable(onClick = onClick).hairlineBottom()) {
         if (active) Box(Modifier.width(2.dp).height(54.dp).background(C.Emerald))
         Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { TIMEFRAMES } from './timeframes';
 
 const num = z.coerce.number().finite();
-const optNum = z.union([z.coerce.number().finite(), z.null()]).optional();
+// null / '' / 0 → null (a price of 0 is never real). Order matters: coerce(null) would give 0.
+const optNum = z.preprocess((v) => (v === '' || v == null || Number(v) === 0 ? null : v), z.union([z.null(), z.coerce.number().finite().positive()])).optional();
 
 export const SymbolSchema = z.string().trim().min(1).max(40).regex(/^[A-Za-z0-9.^=_\-]+$/);
 

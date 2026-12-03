@@ -49,7 +49,8 @@ export function evaluate(t: { direction: 'BUY' | 'SELL'; status: 'OPEN' | 'PENDI
 }
 
 async function processTrade(t: LiveTrade, events: SweepEvent[]) {
-  const entry = Number(t.entry_price); const sl = num(t.sl); const tp = num(t.tp);
+  const entry = Number(t.entry_price);
+  const sl = num(t.sl) && num(t.sl)! > 0 ? num(t.sl) : null; const tp = num(t.tp) && num(t.tp)! > 0 ? num(t.tp) : null;
   if (t.status === 'OPEN' && sl == null && tp == null) return;
   const inst = await getInstrument(t.pair);
   if (!inst) return;
@@ -61,7 +62,7 @@ async function processTrade(t: LiveTrade, events: SweepEvent[]) {
   const { candles } = await getCandles({ symbol: t.pair, tf, from: fromSec - tfSec, to: nowSec, limit: 1500 });
   // Only candles that start at/after the reference time (no pre-entry prices)
   const resumed = !!t.last_checked_at && Date.parse(t.last_checked_at) > Date.parse(base);
-  const list = candles.filter((c) => c.time >= (resumed ? fromSec : fromSec - (tf === 'M1' ? 59 : 0)));
+  const list = candles.filter((c) => c.time >= (resumed ? fromSec : Math.ceil(fromSec / tfSec) * tfSec));
   const r = evaluate({ direction: t.direction, status: t.status, entry, sl, tp }, list);
   const last = list[list.length - 1];
   // Re-check the still-forming last candle next time

@@ -278,24 +278,19 @@ private fun MyNotesBlock(vm: AppViewModel, t: TradeDto) {
     val emo = t.mood?.let { com.journal.app.ui.components.Emo.of(ctx, it) }
     val shooting = vm.autoShots[t.id]
     Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp).fillMaxWidth().surface(R2.Card).clickable { vm.noteEditor = com.journal.app.ui.NoteTarget.Trade(t.id) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(R2.Ctl)).gridPaperSmall(), contentAlignment = Alignment.Center) {
-            Icon(Ic.NoteCandle, null, tint = C.Emerald, modifier = Modifier.size(22.dp))
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(R2.Ctl)).gridPaperSmall(), contentAlignment = Alignment.Center) {
+            Icon(Ic.Notebook, null, tint = C.Emerald, modifier = Modifier.size(20.dp))
         }
-        Box(Modifier.padding(start = 12.dp).width(1.dp).height(44.dp).background(C.Hairline))
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(tr("Мои заметки"), style = T.sans(13, FontWeight.SemiBold))
             if (shooting != null) Text(tr("Создаю скриншоты {n}/4", "n" to shooting), style = T.sans(11, color = C.TextSecondary), maxLines = 1, modifier = Modifier.padding(top = 2.dp))
-            // Emotion │ tags ─── ✎   (only these; the text lives in Notes)
-            Row(Modifier.fillMaxWidth().padding(top = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Preview: only the emotion and tags (the text lives in Notes)
+            if (emo != null || t.tags.isNotEmpty()) Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 if (emo != null) MoodPill(emo, t.mood!!, small = true)
-                if (emo != null && t.tags.isNotEmpty()) Box(Modifier.padding(horizontal = 7.dp).width(1.dp).height(14.dp).background(C.Active))
-                t.tags.take(if (emo != null) 2 else 3).forEachIndexed { k, g -> if (k > 0) Spacer(Modifier.width(5.dp)); TagPill(g, small = true) }
-                if (emo == null && t.tags.isEmpty() && shooting == null) Text(tr("Пусто — нажмите, чтобы записать"), style = T.sans(11, color = C.TextMuted))
-                Box(Modifier.weight(1f).padding(horizontal = 8.dp).height(1.dp).background(C.Hairline))
-                Icon(Ic.Pencil, tr("Изменить"), tint = C.TextSecondary, modifier = Modifier.size(14.dp))
-            }
+                t.tags.take(3).forEach { TagPill(it, small = true) }
+            } else if (shooting == null) Text(tr("Пусто — нажмите, чтобы записать"), style = T.sans(11, color = C.TextMuted), modifier = Modifier.padding(top = 2.dp))
         }
-        if (shooting != null) Spinner(14.dp, modifier = Modifier.padding(start = 8.dp))
+        if (shooting != null) Spinner(14.dp) else Icon(Ic.ChevronRight, null, tint = C.TextMuted, modifier = Modifier.size(16.dp))
     }
 }
 

@@ -189,7 +189,7 @@ private fun Header(vm: AppViewModel) {
 
 @Composable
 private fun BottomNav(vm: AppViewModel) {
-    val items = listOf(Screen.Journal to Ic.CandlestickChart, Screen.Dashboard to Ic.BarChart2, Screen.Notes to Ic.NoteCandle, Screen.Calendar to Ic.Calendar, Screen.Ai to Ic.Sparkles)
+    val items = listOf(Screen.Journal to Ic.CandlestickChart, Screen.Dashboard to Ic.BarChart2, Screen.Notes to Ic.Notebook, Screen.Calendar to Ic.Calendar, Screen.Ai to Ic.Sparkles)
     val labels = mapOf(Screen.Journal to tr("График"), Screen.Dashboard to tr("Дашборд"), Screen.Calendar to tr("Тақвим"), Screen.Notes to tr("Заметки"), Screen.Ai to "AI")
     BoxWithConstraints(Modifier.fillMaxWidth().background(C.Canvas).windowInsetsPadding(WindowInsets.navigationBars)) {
         val cell = maxWidth / items.size
@@ -286,7 +286,7 @@ fun DateHeader(label: String, today: Boolean) {
 @Composable
 private fun TradeRow(t: TradeDto, active: Boolean, dec: Int, tz: String, locked: Boolean, onClick: () -> Unit) {
     val win = t.pnl >= 0
-    Box(Modifier.fillMaxWidth().background(if (active) C.Elevated.copy(alpha = 0.75f) else C.Surface).clickable(onClick = onClick).hairlineBottom()) {
+    Box(Modifier.fillMaxWidth().background(if (active) androidx.compose.ui.graphics.lerp(C.Surface, C.Elevated, 0.75f) else C.Surface).clickable(onClick = onClick).hairlineBottom()) {
         if (active) Box(Modifier.width(2.dp).height(58.dp).background(C.Emerald))
         Column(Modifier.padding(horizontal = 16.dp, vertical = 11.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
