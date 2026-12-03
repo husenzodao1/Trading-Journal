@@ -141,11 +141,11 @@ private fun AnnotatedString.Builder.appendInline(text: String) {
 @Composable
 fun Markdown(text: String, modifier: Modifier = Modifier) {
     val blocks = remember(text) { parseMarkdown(text) }
-    val body = T.sans(15, color = C.TextPrimary.copy(alpha = 0.95f)).copy(lineHeight = 26.sp)
+    val body = T.ai(15, color = C.TextPrimary.copy(alpha = 0.95f)).copy(lineHeight = 26.sp)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         blocks.forEach { b ->
             when (b) {
-                is MdBlock.H -> Text(inlineMd(b.text), style = T.sans(if (b.level <= 1) 17 else if (b.level == 2) 16 else 15, FontWeight.SemiBold).copy(lineHeight = 23.sp), modifier = Modifier.padding(top = 4.dp))
+                is MdBlock.H -> Text(inlineMd(b.text), style = T.ai(if (b.level <= 1) 18 else if (b.level == 2) 16 else 15, FontWeight.Bold).copy(lineHeight = 23.sp), modifier = Modifier.padding(top = 4.dp))
                 is MdBlock.P -> Text(inlineMd(b.text), style = body)
                 is MdBlock.Ul -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     b.items.forEach { it ->
@@ -185,7 +185,7 @@ private fun MdTable(b: MdBlock.Table) {
     // агар васеъ бошад — уфуқӣ ҳаракат мекунад
     val tm = androidx.compose.ui.text.rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val head = T.sans(13, FontWeight.SemiBold, C.TextSecondary); val cell = T.sans(13)
+    val head = T.ai(13, FontWeight.SemiBold, C.TextSecondary); val cell = T.ai(13)
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
         val avail = maxWidth
         val natural = remember(b) {

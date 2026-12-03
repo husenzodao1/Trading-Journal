@@ -57,11 +57,14 @@ interface TradeDao {
     @Transaction suspend fun replaceAll(items: List<CachedTrade>) { clear(); upsert(items) }
 }
 
+data class CandleSeries(val symbol: String, val tf: String)
+
 @Dao
 interface CandleDao {
     @Query("SELECT * FROM candles WHERE symbol = :s AND tf = :tf AND ts BETWEEN :from AND :to ORDER BY ts") suspend fun range(s: String, tf: String, from: Long, to: Long): List<CandleRow>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun put(rows: List<CandleRow>)
-    @Query("DELETE FROM candles WHERE ts < :before") suspend fun pruneBefore(before: Long)
+    @Query("SELECT DISTINCT symbol, tf FROM candles") suspend fun series(): List<CandleSeries>
+    @Query("DELETE FROM candles") suspend fun clear()
 }
 
 @Dao

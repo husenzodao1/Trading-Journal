@@ -24,8 +24,8 @@ android {
         applicationId = "com.journal.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.3.3"
+        versionCode = 9
+        versionName = "1.3.4"
         buildConfigField("String", "API_BASE_URL", "\"${cfg("journal.apiBaseUrl")}\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

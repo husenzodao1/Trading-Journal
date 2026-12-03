@@ -80,12 +80,12 @@ fun TradeActions(vm: AppViewModel, openTrades: List<TradeDto>, livePrice: Double
             HorizontalPager(pager, pageSpacing = 8.dp) { page ->
                 val t = openTrades[page]
                 // Tap → close (with confirmation); long press → set TP / SL
-                Column(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(R2.Card)).background(C.Danger.copy(alpha = 0.07f))
+                Column(Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(R2.Card)).background(C.Danger.copy(alpha = 0.07f))
                     .border(1.dp, C.Danger.copy(alpha = 0.4f), RoundedCornerShape(R2.Card)).combinedClickable(onLongClick = { editing = t }) { closing = t }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     // Same type as the BUY / SELL blocks: mono, semibold, capitals
-                    Text(tr("Закрыть сделку").uppercase(), style = T.mono(13, FontWeight.SemiBold, C.Danger))
-                    Spacer(Modifier.height(3.dp))
-                    Text("${t.pair} ${t.direction} ${trimLot(t.lot)} · ${Fmt.time(t.openedAt, vm.tz)} · ${Fmt.price(t.entryPrice, dec)}", style = T.mono(10, color = C.TextSecondary))
+                    Text(tr("Закрыть сделку").uppercase(), style = T.mono(12, FontWeight.SemiBold, C.Danger))
+                    Spacer(Modifier.height(2.dp))
+                    Text("${t.pair} ${t.direction} ${trimLot(t.lot)} · ${Fmt.time(t.openedAt, vm.tz)} · ${Fmt.price(t.entryPrice, dec)}", style = T.mono(9, color = C.TextSecondary), maxLines = 1)
                 }
             }
             if (openTrades.size > 1) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
@@ -205,7 +205,7 @@ private fun MarketOrderSheet(vm: AppViewModel, side: String, dec: Int, onDone: (
             }
         }
         Box(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(R2.Card)).background(color).clickable(enabled = !busy) {
-            if (num(lot)?.let { it > 0 } != true) { vm.showToast(tr("Неверный объём")); return@clickable }
+            if (num(lot)?.let { it > 0 } != true) { vm.showError(tr("Неверный объём")); return@clickable }
             changed?.let { (_, b) -> open(b); return@clickable } // user confirmed the new price
             busy = true
             scope.launch {
@@ -213,7 +213,7 @@ private fun MarketOrderSheet(vm: AppViewModel, side: String, dec: Int, onDone: (
                 busy = false
                 val was = shown
                 when {
-                    now == null -> vm.showToast(tr("Цена сейчас недоступна"))
+                    now == null -> vm.showError(tr("Цена сейчас недоступна"))
                     was != null && Fmt.price(was, dec) != Fmt.price(now, dec) -> changed = was to now
                     else -> open(now)
                 }

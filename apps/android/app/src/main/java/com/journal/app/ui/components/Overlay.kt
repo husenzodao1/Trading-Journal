@@ -90,17 +90,33 @@ fun <T> InAppSelect(value: T, options: List<Pair<T, String>>, onChange: (T) -> U
     }
 }
 
-/** Toast-и ҳамвор (2 сония) */
+/** Bottom toast: full width, filled with the state colour — green ✓ success, red ✕ error, amber ! info (2.4 s) */
 @Composable
-fun BoxScope.ToastHost(toast: Pair<Long, String>?, onGone: () -> Unit) {
+fun BoxScope.ToastHost(toast: com.journal.app.ui.ToastMsg?, onGone: () -> Unit) {
     val gone by rememberUpdatedState(onGone)
-    LaunchedEffect(toast?.first) { if (toast != null) { delay(2000); gone() } }
-    if (toast != null) Row(
-        Modifier.align(Alignment.BottomCenter).padding(bottom = 76.dp).surface(R2.Ctl).padding(horizontal = 16.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    LaunchedEffect(toast?.id) { if (toast != null) { delay(2400); gone() } }
+    // Keep the last message while sliding out
+    var last by remember { mutableStateOf(toast) }
+    if (toast != null) last = toast
+    val shown = toast != null
+    val k by androidx.compose.animation.core.animateFloatAsState(if (shown) 1f else 0f, tween(220, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)), label = "toast")
+    val m = last ?: return
+    if (k <= 0.001f && !shown) return
+    val (bg, icon) = when (m.kind) {
+        com.journal.app.ui.ToastKind.OK -> C.Emerald to Ic.Check
+        com.journal.app.ui.ToastKind.ERR -> C.Danger to Ic.X
+        com.journal.app.ui.ToastKind.INFO -> C.Amber to null
+    }
+    val fg = androidx.compose.ui.graphics.Color(0xFF0D0F13)
+    Row(
+        Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 72.dp)
+            .graphicsLayer { alpha = k; translationY = (1f - k) * 24.dp.toPx() }
+            .clip(RoundedCornerShape(R2.Ctl)).background(bg).clickable { gone() }.padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(C.Emerald))
-        Text(toast.second, style = T.sans(12))
+        if (icon != null) Icon(icon, null, tint = fg, modifier = Modifier.size(16.dp))
+        else Text("!", style = T.mono(15, FontWeight.Bold, fg), modifier = Modifier.width(16.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(m.text, style = T.sans(13, FontWeight.Medium, fg), modifier = Modifier.weight(1f))
     }
 }
 

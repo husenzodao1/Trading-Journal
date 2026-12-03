@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -148,14 +149,14 @@ fun AiScreen(vm: AppViewModel) {
         Column(Modifier.fillMaxSize().background(C.Canvas).imePadding()) {
             Row(Modifier.fillMaxWidth().height(48.dp).hairlineBottom().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.padding(4.dp).tap { vm.aiDrawerOpen = !vm.aiDrawerOpen }) { SidebarIcon(vm.aiDrawerOpen) }
-                Text(if (ai.msgs.isEmpty()) "" else ai.convs.firstOrNull { it.id == ai.active }?.title.orEmpty(), style = T.sans(12, FontWeight.Medium, C.TextSecondary), modifier = Modifier.weight(1f).padding(horizontal = 12.dp), maxLines = 1, textAlign = TextAlign.Center)
+                Text(if (ai.msgs.isEmpty()) "" else ai.convs.firstOrNull { it.id == ai.active }?.title.orEmpty(), style = T.ai(12, FontWeight.Medium, C.TextSecondary), modifier = Modifier.weight(1f).padding(horizontal = 12.dp), maxLines = 1, textAlign = TextAlign.Center)
                 IconBtn(Ic.SquarePen, tr("Чати нав")) { ai.newChat(); input = ""; image = null }
             }
             when {
                 ai.loadingConv && ai.msgs.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Spinner(20.dp) }
                 ai.msgs.isEmpty() -> Column(Modifier.weight(1f).fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     // The sign-in screen's living market, smaller and dimmed, above the greeting
-                    Box(Modifier.fillMaxWidth(0.86f).height(132.dp)) { MarketScene(Modifier.fillMaxSize(), liveAt = 0.86f, slots = 34, top = 0.02f, bottom = 0.98f, vignette = false, dim = 0.30f) }
+                    Box(Modifier.fillMaxWidth(0.86f).height(132.dp)) { MarketScene(Modifier.fillMaxSize(), liveAt = 0.86f, slots = 34, top = 0.02f, bottom = 0.98f, vignette = false, dim = 0.30f, grid = false) }
                     WaveText(tr("Хуш омадед. Таҳлили савдоро оғоз кунед."), Modifier.padding(top = 22.dp))
                 }
                 else -> LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
@@ -181,8 +182,8 @@ fun AiScreen(vm: AppViewModel) {
                             Icon(Ic.Plus, tr("Иловаи файл"), tint = C.TextSecondary, modifier = Modifier.size(17.dp))
                         }
                         Box(Modifier.weight(1f).heightIn(min = 34.dp, max = 140.dp).padding(horizontal = 10.dp, vertical = 7.dp), contentAlignment = Alignment.CenterStart) {
-                            if (input.isEmpty()) Text(tr("Савол ё таҳлил..."), style = T.sans(14, color = C.TextMuted))
-                            BasicTextField(input, { input = it.take(8000) }, textStyle = T.sans(14).copy(lineHeight = 20.sp), cursorBrush = SolidColor(C.Emerald), modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused })
+                            if (input.isEmpty()) Text(tr("Савол ё таҳлил..."), style = T.ai(14, color = C.TextMuted))
+                            BasicTextField(input, { input = it.take(8000) }, textStyle = T.ai(14).copy(lineHeight = 20.sp), cursorBrush = SolidColor(C.Emerald), modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused })
                         }
                         val canSend = ai.streaming || input.isNotBlank() || image != null
                         val sendBg by animateColorAsState(if (canSend) C.Emerald else C.Elevated, tween(180), label = "send")
@@ -202,11 +203,11 @@ private fun HistoryDrawer(vm: AppViewModel, q: String, onQ: (String) -> Unit, on
     val ai = vm.ai
     Column(Modifier.fillMaxSize().imePadding()) {
         Row(Modifier.fillMaxWidth().height(48.dp).hairlineBottom().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("Таърихи чатҳо"), style = T.sans(13, FontWeight.SemiBold), modifier = Modifier.weight(1f))
+            Text(tr("Таърихи чатҳо"), style = T.ai(13, FontWeight.SemiBold), modifier = Modifier.weight(1f))
         }
         val f = ai.convs.filter { q.isBlank() || it.title.contains(q, true) }.groupBy { Fmt.dayIso(it.updatedAt, vm.tz) }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-            if (f.isEmpty()) item { Text(tr("Чат ёфт нашуд"), style = T.sans(12, color = C.TextMuted), modifier = Modifier.padding(24.dp)) }
+            if (f.isEmpty()) item { Text(tr("Чат ёфт нашуд"), style = T.ai(12, color = C.TextMuted), modifier = Modifier.padding(24.dp)) }
             f.forEach { (day, items) ->
                 item(key = "h$day") {
                     // Today / Yesterday / date — like the trades menu
@@ -220,8 +221,8 @@ private fun HistoryDrawer(vm: AppViewModel, q: String, onQ: (String) -> Unit, on
         Row(Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(R2.Ctl)).background(C.Canvas).padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Ic.Search, null, tint = C.TextMuted, modifier = Modifier.size(14.dp))
             Box(Modifier.weight(1f).padding(start = 8.dp)) {
-                if (q.isEmpty()) Text(tr("Ҷустуҷӯ дар таърих..."), style = T.sans(12, color = C.TextMuted))
-                BasicTextField(q, onQ, singleLine = true, textStyle = T.sans(12), cursorBrush = SolidColor(C.Emerald), modifier = Modifier.fillMaxWidth())
+                if (q.isEmpty()) Text(tr("Ҷустуҷӯ дар таърих..."), style = T.ai(12, color = C.TextMuted))
+                BasicTextField(q, onQ, singleLine = true, textStyle = T.ai(12), cursorBrush = SolidColor(C.Emerald), modifier = Modifier.fillMaxWidth())
             }
             if (q.isNotEmpty()) Icon(Ic.X, null, tint = C.TextMuted, modifier = Modifier.size(14.dp).tap { onQ("") })
         }
@@ -235,7 +236,7 @@ private fun ConvRow(c: ConversationDto, active: Boolean, tz: String, onClick: ()
         if (active) Box(Modifier.width(2.dp).height(54.dp).background(C.Emerald))
         Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(c.title, style = T.sans(13, if (strong) FontWeight.Medium else FontWeight.Normal, if (strong) C.TextPrimary else C.TextSecondary), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(c.title, style = T.ai(13, if (strong) FontWeight.Medium else FontWeight.Normal, if (strong) C.TextPrimary else C.TextSecondary), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Text(Fmt.time(c.updatedAt, tz), style = T.mono(10, color = C.TextMuted), modifier = Modifier.padding(top = 3.dp))
             }
             when {
@@ -261,6 +262,10 @@ internal fun SwipeRow(onDelete: (cancel: () -> Unit) -> Unit, shape: androidx.co
     val slop = LocalViewConfiguration.current.touchSlop
     val del by rememberUpdatedState(onDelete)
     val progress = (offset.value / width).coerceIn(0f, 1f)
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    // A tick when the delete point is crossed, and one more when the row goes
+    val armedNow = progress > (if (onHalf != null) 0.6f else 0.55f)
+    LaunchedEffect(armedNow) { if (armedNow) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove) }
     Box(Modifier.fillMaxWidth().clip(shape).onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }.pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
@@ -294,6 +299,7 @@ internal fun SwipeRow(onDelete: (cancel: () -> Unit) -> Unit, shape: androidx.co
                 halfCb()
             } else if (if (halfCb != null) x >= width * 0.6f else (x > width * 0.55f || (v > 0.6f && x > width * 0.12f))) {
                 removed = true
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                 scope.launch {
                     offset.animateTo(width, tween((260 - v * 60).roundToInt().coerceIn(120, 260), easing = FastOutSlowInEasing))
                     // cancel() → the row springs back (e.g. the user declined the confirmation)
@@ -312,7 +318,80 @@ internal fun SwipeRow(onDelete: (cancel: () -> Unit) -> Unit, shape: androidx.co
         Box(Modifier.matchParentSize().background(bg.copy(alpha = 0.35f + 0.65f * progress)).padding(start = 18.dp), contentAlignment = Alignment.CenterStart) {
             AnimatedContent(stage to (armed && !twoStage), transitionSpec = { (fadeIn(tween(160)) + scaleIn(tween(200), initialScale = 0.6f)) togetherWith (fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.6f)) }, label = "del") { (st, a) ->
                 if (a) Icon(Ic.Check, tr("Удалить"), tint = C.TextPrimary, modifier = Modifier.size(18.dp))
-                else Text(if (st == 1) tr("Закрыть") else tr("Удалить"), style = T.sans(12, FontWeight.SemiBold, if (st == 1) C.Canvas else C.TextPrimary))
+                else Text(if (st == 1) tr("Закрыть") else tr("Удалить"), style = T.ai(12, FontWeight.SemiBold, if (st == 1) C.Canvas else C.TextPrimary))
+            }
+        }
+        Box(Modifier.offset { IntOffset(offset.value.roundToInt(), 0) }) { content() }
+    }
+}
+
+/**
+ * Trade row swipe: pulling right moves the whole row off to the right and leaves two blocks split by a hairline —
+ * «Удалить» (red) and «Закрыть» (amber, only for an open trade). Pull left or tap the row edge to bring it back.
+ */
+@Composable
+internal fun RevealRow(open: Boolean, onOpenChange: (Boolean) -> Unit, onDelete: () -> Unit, onClose: (() -> Unit)?, content: @Composable () -> Unit) {
+    val offset = remember { Animatable(0f) }
+    var width by remember { mutableStateOf(1f) }
+    val scope = rememberCoroutineScope()
+    val slop = LocalViewConfiguration.current.touchSlop
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val change by rememberUpdatedState(onOpenChange)
+    val springBack = spring<Float>(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)
+    LaunchedEffect(open, width) {
+        if (open) offset.animateTo(width, tween(240, easing = FastOutSlowInEasing)) else offset.animateTo(0f, springBack)
+    }
+    val progress = (offset.value / width).coerceIn(0f, 1f)
+    Box(Modifier.fillMaxWidth().onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }.pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val vt = VelocityTracker().apply { addPointerInputChange(down) }
+            var dx = 0f; var dy = 0f; var locked = false
+            val start = offset.value
+            // While open the blocks take the taps; a drag anywhere still moves the row back
+            while (true) {
+                val ev = awaitPointerEvent()
+                val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                if (!ch.pressed) break
+                val d = ch.positionChange()
+                if (!locked) {
+                    if (ch.isConsumed) return@awaitEachGesture
+                    dx += d.x; dy += d.y
+                    if (abs(dx) > slop && abs(dx) > abs(dy) * 1.3f) { if (dx < 0 && start <= 0f) return@awaitEachGesture; locked = true }
+                    else if (abs(dy) > slop) return@awaitEachGesture else continue
+                } else dx += d.x
+                ch.consume()
+                vt.addPointerInputChange(ch)
+                val x = (start + dx).coerceIn(0f, width)
+                scope.launch { offset.snapTo(x) }
+            }
+            if (!locked) return@awaitEachGesture
+            val v = vt.calculateVelocity().x / 1000f
+            val x = (start + dx).coerceIn(0f, width)
+            val toOpen = if (start > width / 2) !(x < width * 0.7f || v < -0.6f) else (x > width * 0.3f || v > 0.6f)
+            if (toOpen) {
+                if (!open) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                scope.launch { offset.animateTo(width, tween(200, easing = FastOutSlowInEasing)) }
+            } else scope.launch { offset.animateTo(0f, springBack) }
+            if (toOpen != open) change(toOpen)
+        }
+    }) {
+        // The blocks under the row: equal halves split by a hairline (one full block for a closed trade)
+        Row(Modifier.matchParentSize().graphicsLayer { alpha = (progress * 1.6f).coerceAtMost(1f) }.background(C.Canvas)) {
+            Box(Modifier.weight(1f).fillMaxHeight().background(C.Danger.copy(alpha = 0.16f)).clickable { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onDelete() }, contentAlignment = Alignment.Center) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Ic.Ban, null, tint = C.Danger, modifier = Modifier.size(14.dp))
+                    Text("  " + tr("Удалить").uppercase(), style = T.mono(12, FontWeight.SemiBold, C.Danger))
+                }
+            }
+            if (onClose != null) {
+                Box(Modifier.width(1.dp).fillMaxHeight().background(C.Hairline))
+                Box(Modifier.weight(1f).fillMaxHeight().background(C.Amber.copy(alpha = 0.16f)).clickable { onClose() }, contentAlignment = Alignment.Center) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Ic.X, null, tint = C.Amber, modifier = Modifier.size(14.dp))
+                        Text("  " + tr("Закрыть").uppercase(), style = T.mono(12, FontWeight.SemiBold, C.Amber))
+                    }
+                }
             }
         }
         Box(Modifier.offset { IntOffset(offset.value.roundToInt(), 0) }) { content() }
@@ -328,13 +407,13 @@ private fun UserBubble(m: AiMsg, vm: AppViewModel) {
             m.images.forEach { img ->
                 coil3.compose.AsyncImage(img, null, contentScale = ContentScale.Crop, modifier = Modifier.size(width = 150.dp, height = 110.dp).clip(RoundedCornerShape(R2.Card)).border(1.dp, C.Hairline, RoundedCornerShape(R2.Card)).clickable { vm.lightbox = img })
             }
-            if (m.content.isNotEmpty()) Text(m.content, style = T.sans(14).copy(lineHeight = 21.sp), modifier = Modifier.clip(shape).background(C.Elevated).border(1.dp, C.Hairline, shape).padding(horizontal = 14.dp, vertical = 9.dp))
+            if (m.content.isNotEmpty()) Text(m.content, style = T.ai(14).copy(lineHeight = 21.sp), modifier = Modifier.clip(shape).background(C.Elevated).border(1.dp, C.Hairline, shape).padding(horizontal = 14.dp, vertical = 9.dp))
         }
         Row(Modifier.padding(top = 5.dp, end = 2.dp).height(12.dp), verticalAlignment = Alignment.CenterVertically) {
             when (m.delivery) {
                 Delivery.Sending -> Spinner(10.dp, C.TextMuted, 1.2.dp)
                 Delivery.Sent -> Icon(Ic.Check, tr("Фиристода шуд"), tint = C.TextMuted, modifier = Modifier.size(12.dp))
-                Delivery.Failed -> Text(tr("Фиристода нашуд"), style = T.sans(10, color = C.Danger))
+                Delivery.Failed -> Text(tr("Фиристода нашуд"), style = T.ai(10, color = C.Danger))
                 null -> {}
             }
         }
@@ -346,7 +425,7 @@ private fun UserBubble(m: AiMsg, vm: AppViewModel) {
 private fun AssistantMsg(m: AiMsg, vm: AppViewModel) {
     val clip = LocalClipboardManager.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        m.status?.let { Row(verticalAlignment = Alignment.CenterVertically) { Spinner(11.dp, C.TextSecondary, 1.2.dp); Text("  $it", style = T.sans(12, color = C.TextSecondary)) } }
+        m.status?.let { Row(verticalAlignment = Alignment.CenterVertically) { Spinner(11.dp, C.TextSecondary, 1.2.dp); Text("  $it", style = T.ai(12, color = C.TextSecondary)) } }
         if (m.pending && m.content.isEmpty() && m.status == null) TypingDots()
         if (m.content.isNotEmpty()) {
             // Smooth progressive reveal: catches up faster when far behind, never jumps
@@ -383,7 +462,7 @@ private fun BlockView(b: UiBlock, vm: AppViewModel) {
             b.title?.let { Text(it, style = T.mono(10, color = C.TextMuted)) }
             b.items.chunked(2).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { it2 ->
                 Column(Modifier.weight(1f).surface(R2.Ctl, C.Canvas).padding(10.dp)) {
-                    Text(it2.label, style = T.sans(10, color = C.TextSecondary))
+                    Text(it2.label, style = T.ai(10, color = C.TextSecondary))
                     Text(it2.value, style = T.mono(14, FontWeight.SemiBold, when (it2.tone) { "pos" -> C.Emerald; "neg" -> C.Danger; else -> C.TextPrimary }))
                 }
             }; if (row.size == 1) Spacer(Modifier.weight(1f)) } }
@@ -405,7 +484,7 @@ private fun BlockView(b: UiBlock, vm: AppViewModel) {
             }
             if (full) FullscreenChart(b, ct, vm) { full = false }
             Row(Modifier.fillMaxWidth().clickable { vm.select(t.id) }.padding(8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                Icon(Ic.ExternalLink, null, tint = C.TextSecondary, modifier = Modifier.size(12.dp)); Text("  " + tr("Кушодани савдо"), style = T.sans(11, color = C.TextSecondary))
+                Icon(Ic.ExternalLink, null, tint = C.TextSecondary, modifier = Modifier.size(12.dp)); Text("  " + tr("Кушодани савдо"), style = T.ai(11, color = C.TextSecondary))
             }
         }
         is UiBlock.TradeDayCard -> Column(Modifier.fillMaxWidth().surface().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -419,16 +498,16 @@ private fun BlockView(b: UiBlock, vm: AppViewModel) {
             val col = when (b.level) { "high" -> C.Danger; "medium" -> C.Amber; else -> C.Emerald }
             Column(Modifier.fillMaxWidth().surface().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Ic.ShieldAlert, null, tint = col, modifier = Modifier.size(16.dp)); Text("  ${b.title}", style = T.sans(12, FontWeight.SemiBold), modifier = Modifier.weight(1f))
+                    Icon(Ic.ShieldAlert, null, tint = col, modifier = Modifier.size(16.dp)); Text("  ${b.title}", style = T.ai(12, FontWeight.SemiBold), modifier = Modifier.weight(1f))
                     Text("${when (b.level) { "high" -> tr("Баланд"); "medium" -> tr("Миёна"); else -> tr("Паст") }} ${b.score}", style = T.mono(11, color = col), modifier = Modifier.border(1.dp, col.copy(alpha = 0.4f), RoundedCornerShape(R2.Pill)).padding(horizontal = 8.dp, vertical = 2.dp))
                 }
                 ThinBar(b.score / 100f, col)
-                b.reasons.forEach { Text("•  $it", style = T.sans(12, color = C.TextSecondary)) }
-                Text(b.suggestion, style = T.sans(12), modifier = Modifier.padding(top = 4.dp))
+                b.reasons.forEach { Text("•  $it", style = T.ai(12, color = C.TextSecondary)) }
+                Text(b.suggestion, style = T.ai(12), modifier = Modifier.padding(top = 4.dp))
             }
         }
         is UiBlock.SimilarityCards -> Column(Modifier.fillMaxWidth().surface()) {
-            Row(Modifier.fillMaxWidth().hairlineBottom().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Ic.ScanSearch, null, tint = C.Emerald, modifier = Modifier.size(14.dp)); Text("  " + tr("Сетапҳои монанд"), style = T.sans(12, FontWeight.SemiBold)) }
+            Row(Modifier.fillMaxWidth().hairlineBottom().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Ic.ScanSearch, null, tint = C.Emerald, modifier = Modifier.size(14.dp)); Text("  " + tr("Сетапҳои монанд"), style = T.ai(12, FontWeight.SemiBold)) }
             b.items.forEach { SimilarRow(it, vm.tz) { vm.select(it.id) } }
         }
     }
@@ -474,9 +553,9 @@ private fun WaveText(text: String, modifier: Modifier = Modifier) {
                 word.forEachIndexed { ci, ch ->
                     val d = anim.value - (offset + ci)
                     val lift = if (d in 0f..2f) kotlin.math.sin(d / 2f * Math.PI).toFloat() else 0f
-                    Text(ch.toString(), style = T.sans(16, FontWeight.Medium, androidx.compose.ui.graphics.lerp(C.TextPrimary, C.Emerald, lift)), modifier = Modifier.graphicsLayer { translationY = -lift * with(density) { 6.dp.toPx() } })
+                    Text(ch.toString(), style = T.ai(16, FontWeight.Medium, androidx.compose.ui.graphics.lerp(C.TextPrimary, C.Emerald, lift)), modifier = Modifier.graphicsLayer { translationY = -lift * with(density) { 6.dp.toPx() } })
                 }
-                if (wi < text.split(" ").size - 1) Text(" ", style = T.sans(16, FontWeight.Medium))
+                if (wi < text.split(" ").size - 1) Text(" ", style = T.ai(16, FontWeight.Medium))
             }
         }
     }

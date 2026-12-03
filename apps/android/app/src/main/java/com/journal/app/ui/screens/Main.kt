@@ -120,12 +120,15 @@ private fun Shell(vm: AppViewModel) {
                 enabled = !vm.newTradeOpen && !vm.settingsOpen && vm.lightbox == null && !vm.chartFullscreen && vm.popover == null,
                 drawer = { TradesDrawer(vm) },
             ) {
-                when (vm.screen) {
-                    Screen.Journal -> JournalScreen(vm)
-                    Screen.Dashboard -> DashboardScreen(vm)
-                    Screen.Calendar -> CalendarScreen(vm)
-                    Screen.Notes -> NotesScreen(vm)
-                    Screen.Ai -> Unit
+                // Pull down on any page (except the AI chat) → three-candle refresh scene
+                if (vm.screen != Screen.Ai) com.journal.app.ui.components.CandleRefresh({ vm.refresh() }) {
+                    when (vm.screen) {
+                        Screen.Journal -> JournalScreen(vm)
+                        Screen.Dashboard -> DashboardScreen(vm)
+                        Screen.Calendar -> CalendarScreen(vm)
+                        Screen.Notes -> NotesScreen(vm)
+                        Screen.Ai -> Unit
+                    }
                 }
             }
         }
@@ -224,6 +227,7 @@ fun TradesDrawer(vm: AppViewModel) {
     val trades by vm.trades.collectAsState()
     val archived by vm.archived.collectAsState()
     var q by remember { mutableStateOf("") }
+    var openSwipe by remember { mutableStateOf<String?>(null) }
     var filters by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf("all") }
     var side by remember { mutableStateOf("all") }
@@ -262,11 +266,12 @@ fun TradesDrawer(vm: AppViewModel) {
                 Text(if (q.isNotBlank()) tr("Сабт ёфт нашуд") else tr("Барои {pair} сабт нест", "pair" to vm.activePair), style = T.sans(12, color = C.TextSecondary))
                 Text(tr("+ Сабти аввал"), style = T.sans(11, color = C.Emerald), modifier = Modifier.surface(R2.Ctl, C.Canvas).clickable { vm.drawerOpen = false; vm.newTradeOpen = true }.padding(horizontal = 12.dp, vertical = 6.dp))
             }
-        } else LazyColumn(Modifier.fillMaxSize()) {
+        } else com.journal.app.ui.components.CandleRefresh({ vm.refresh() }) { LazyColumn(Modifier.fillMaxSize()) {
             groups.forEach { (day, items) ->
                 item(key = "h$day") { DateHeader(Fmt.dateHeader(items.first().openedAt, tz), day == today) }
                 items(items, key = { it.id }) { t ->
-                    SwipeRow(onDelete = { cancel -> vm.tradeToDelete = t to cancel }, onHalf = if (t.isOpen) ({ vm.tradeToClose = t }) else null) {
+                    RevealRow(openSwipe == t.id, { o -> openSwipe = if (o) t.id else if (openSwipe == t.id) null else openSwipe },
+                        onDelete = { vm.tradeToDelete = t to { openSwipe = null } }, onClose = if (t.isOpen) ({ openSwipe = null; vm.tradeToClose = t }) else null) {
                         TradeRow(t, t.id == vm.selectedId, dec, tz, !vm.isEditable(t), vm.instrument(t.pair)?.assetClass, if (t.isOpen) vm.livePnl(t) else null, if (t.isOpen) vm.livePrices[t.pair] else null) { vm.select(t.id) }
                     }
                 }
@@ -279,7 +284,7 @@ fun TradesDrawer(vm: AppViewModel) {
                 }
                 items(arch, key = { "a" + it.id }) { a -> vm.archivedTrade(a.id)?.let { t -> TradeRow(t, t.id == vm.selectedId, dec, tz, true, vm.instrument(t.pair)?.assetClass) { vm.select(t.id) } } }
             }
-        }
+        } }
     }
 }
 

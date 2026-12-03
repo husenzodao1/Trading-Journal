@@ -136,7 +136,7 @@ private class Bar(val o: Double, var h: Double, var l: Double, var c: Double)
  * glides left; volatility clusters (calm ↔ bursts) like a real market. Edges dissolve into the background.
  */
 @Composable
-internal fun MarketScene(modifier: Modifier, liveAt: Float = 0.74f, slots: Int = 46, top: Float = 0.30f, bottom: Float = 0.80f, vignette: Boolean = true, dim: Float = 1f) {
+internal fun MarketScene(modifier: Modifier, liveAt: Float = 0.74f, slots: Int = 46, top: Float = 0.30f, bottom: Float = 0.80f, vignette: Boolean = true, dim: Float = 1f, grid: Boolean = true) {
     val rnd = remember { Random(System.nanoTime()) }
     val bars = remember { ArrayList<Bar>() }
     var vol by remember { mutableStateOf(1.0) }
@@ -192,7 +192,7 @@ internal fun MarketScene(modifier: Modifier, liveAt: Float = 0.74f, slots: Int =
         val span = (hi - lo).coerceAtLeast(1e-6) * 1.15; val mid = (hi + lo) / 2
         fun y(v: Double) = (bot - (v - (mid - span / 2)) / span * (bot - top)).toFloat()
         // faint grid
-        for (i in 0..6) { val yy = top + (bot - top) * i / 6f; drawLine(Color(0xFF151920), Offset(0f, yy), Offset(size.width, yy), 1f) }
+        if (grid) for (i in 0..6) { val yy = top + (bot - top) * i / 6f; drawLine(Color(0xFF151920), Offset(0f, yy), Offset(size.width, yy), 1f) }
         val shift = phase * bw
         val list = bars.takeLast(n.toInt() + 2)
         list.forEachIndexed { i, b ->
@@ -204,14 +204,15 @@ internal fun MarketScene(modifier: Modifier, liveAt: Float = 0.74f, slots: Int =
             val a = (0.2f + 0.8f * edge) * dim
             // Solid colour pre-blended with the background: the wick never shows through the body
             val solid = androidx.compose.ui.graphics.lerp(C.Canvas, col, a.coerceIn(0f, 1f))
-            drawLine(solid, Offset(x, y(b.h)), Offset(x, y(b.l)), max(1.2f, bw * 0.08f))
             val t = y(max(b.o, b.c)); val bt = y(min(b.o, b.c))
+            drawLine(solid, Offset(x, y(b.h)), Offset(x, t), max(1.2f, bw * 0.08f))
+            drawLine(solid, Offset(x, bt), Offset(x, y(b.l)), max(1.2f, bw * 0.08f))
             drawRect(solid, Offset(x - bw * 0.3f, t), Size(bw * 0.6f, max(1.5f, bt - t)))
         }
         // live price line
         val lastC = bars.last().c
         val ly = y(lastC)
-        drawLine(C.Emerald.copy(alpha = 0.30f * dim), Offset(0f, ly), Offset(size.width, ly), 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 7f)))
+        if (grid) drawLine(C.Emerald.copy(alpha = 0.30f * dim), Offset(0f, ly), Offset(size.width, ly), 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 7f)))
         val lx = right + bw * 0.5f - shift
         drawCircle(C.Emerald.copy(alpha = dim), 3.2f * density, Offset(lx, ly))
         drawCircle(C.Emerald.copy(alpha = 0.18f * dim), (6f + 4f * phase) * density, Offset(lx, ly))

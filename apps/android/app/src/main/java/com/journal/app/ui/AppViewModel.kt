@@ -35,6 +35,9 @@ sealed interface NoteTarget {
     data class Free(val note: com.journal.app.data.remote.NoteDto?) : NoteTarget
 }
 
+enum class ToastKind { OK, ERR, INFO }
+data class ToastMsg(val id: Long, val text: String, val kind: ToastKind)
+
 @HiltViewModel
 class AppViewModel @Inject constructor(
     val journal: JournalRepository,
@@ -92,15 +95,26 @@ class AppViewModel @Inject constructor(
     var chartFullscreen by mutableStateOf(false)
     var similarityOpen by mutableStateOf(false)
     var popover by mutableStateOf<String?>(null)
-    var toast by mutableStateOf<Pair<Long, String>?>(null); private set
+    var toast by mutableStateOf<ToastMsg?>(null); private set
 
     /** AI-чат: ҳолат то пурра бастани барнома нигоҳ дошта мешавад; ҷавоб дар фон идома меёбад */
     val ai = AiStore(api, viewModelScope) { activePair to selectedId }
 
     val tz: String get() = profile.value?.timezone ?: "Asia/Dushanbe"
 
-    fun showToast(msg: String) { toast = System.currentTimeMillis() to tr(msg) }
+    fun showToast(msg: String, kind: ToastKind = ToastKind.OK) { toast = ToastMsg(System.currentTimeMillis(), tr(msg), kind) }
+    fun showError(msg: String) = showToast(msg, ToastKind.ERR)
+    fun showInfo(msg: String) = showToast(msg, ToastKind.INFO)
+    /** Settings that live only on this phone */
+    private val localPrefs = app.getSharedPreferences("ui_prefs", android.content.Context.MODE_PRIVATE)
+    /** Candle data panel on a candle tap — off by default (it gets in the way) */
+    var showCandleInfo by mutableStateOf(localPrefs.getBoolean("candle_info", false)); private set
+    fun setCandleInfo(on: Boolean) { showCandleInfo = on; localPrefs.edit().putBoolean("candle_info", on).apply() }
     fun clearToast() { toast = null }
+
+    /** Bumped by pull-to-refresh: screens that load their own data (chart candles) reload on it */
+    var refreshTick by mutableStateOf(0); private set
+    suspend fun refresh() { refreshTick++; bootstrap().join() }
 
     fun bootstrap() = viewModelScope.launch {
         online = try { journal.bootstrap() } catch (e: ApiException) { false }
@@ -110,9 +124,17 @@ class AppViewModel @Inject constructor(
             trades.value.firstOrNull { it.id == selectedId }?.let { timeframe = it.timeframe }
         }
         loaded = true
+        viewModelScope.launch { journal.migrateLegacyCandles() }
+        // Trades already on screen are not announced again by the background watcher
+        trades.value.forEach { com.journal.app.notify.Notifier.seen(app, it.id, it.status) }
+        // Session times follow the phone's real time zone (set by the network / location)
+        val zone = java.time.ZoneId.systemDefault().id
+        if (online && profile.value != null && profile.value?.timezone != zone) viewModelScope.launch {
+            runCatching { journal.saveProfile(kotlinx.serialization.json.buildJsonObject { put("timezone", kotlinx.serialization.json.JsonPrimitive(zone)) }) }
+        }
         telemetry.log("app_open", activePair)
         startLiveLoop()
-        if (!online) showToast(tr("Офлайн: маълумоти нигоҳдошта нишон дода мешавад"))
+        if (!online) showInfo(tr("Офлайн: маълумоти нигоҳдошта нишон дода мешавад"))
     }
 
     private var liveLoop: kotlinx.coroutines.Job? = null
@@ -134,12 +156,16 @@ class AppViewModel @Inject constructor(
                     val after = trades.value.associateBy { it.id }
                     before.forEach { (id, st) ->
                         val t = after[id] ?: return@forEach
-                        if (st != t.status) showToast(when {
-                            t.status == "CLOSED" && t.closeReason == "sl" -> tr("Сработал Stop-Loss: {p}", "p" to "${t.pair} ${Fmt.money(t.pnl, true)}")
-                            t.status == "CLOSED" && t.closeReason == "tp" -> tr("Сработал Take-Profit: {p}", "p" to "${t.pair} ${Fmt.money(t.pnl, true)}")
-                            t.status == "OPEN" -> tr("Лимитный ордер исполнен: {p}", "p" to t.pair)
-                            else -> tr("Сделка закрыта")
-                        })
+                        if (st != t.status) {
+                            val msg = when {
+                                t.status == "CLOSED" && t.closeReason == "sl" -> tr("Сработал Stop-Loss: {p}", "p" to "${t.pair} ${Fmt.money(t.pnl, true)}")
+                                t.status == "CLOSED" && t.closeReason == "tp" -> tr("Сработал Take-Profit: {p}", "p" to "${t.pair} ${Fmt.money(t.pnl, true)}")
+                                t.status == "OPEN" -> tr("Лимитный ордер исполнен: {p}", "p" to t.pair)
+                                else -> tr("Сделка закрыта")
+                            }
+                            showToast(msg, when { t.status == "OPEN" -> ToastKind.INFO; t.pnl < 0 -> ToastKind.ERR; else -> ToastKind.OK })
+                            com.journal.app.notify.Notifier.trade(app, t.id, t.status, msg)
+                        }
                     }
                 }
             }
@@ -149,7 +175,7 @@ class AppViewModel @Inject constructor(
     fun instrument(symbol: String): InstrumentDto? = journal.instruments.value[symbol] ?: Instruments.featured[symbol]
 
     fun setPair(i: InstrumentDto) = viewModelScope.launch {
-        runCatching { journal.ensure(i) }.onFailure { showToast(tr("Асбоб сабт нашуд")); return@launch }
+        runCatching { journal.ensure(i) }.onFailure { showError(tr("Асбоб сабт нашуд")); return@launch }
         telemetry.log("pair_switch", i.symbol, meta = mapOf("from" to activePair))
         activePair = i.symbol
         val first = trades.value.firstOrNull { it.pair == i.symbol }
@@ -165,7 +191,7 @@ class AppViewModel @Inject constructor(
     }
 
     fun archivedTrade(id: String): TradeDto? = archived.value.firstOrNull { it.id == id }?.let { a ->
-        runCatching { journal.run { api.json.decodeFromString(TradeDto.serializer(), a.tradeJson) } }.getOrNull()
+        runCatching { journal.run { api.json.decodeFromString(TradeDto.serializer(), com.journal.app.data.local.Packer.unpack(a.tradeJson)) } }.getOrNull()
     }
 
     fun go(s: Screen) {
@@ -188,15 +214,17 @@ class AppViewModel @Inject constructor(
     fun create(req: NewTradeReq, onDone: (Boolean) -> Unit) = viewModelScope.launch {
         try {
             val t = journal.create(req)
-            if (t == null) showToast(tr("Офлайн: савдо баъдтар фиристода мешавад"))
+            if (t == null) showInfo(tr("Офлайн: савдо баъдтар фиристода мешавад"))
             else {
                 selectedId = t.id; activePair = t.pair; showToast(tr("Сабт шуд"))
+                com.journal.app.notify.Notifier.trade(app, t.id, t.status,
+                    if (t.isPending) tr("Лимитный ордер выставлен: {p}", "p" to "${t.pair} ${t.direction} ${t.entryPrice}") else tr("Сделка открыта: {p}", "p" to "${t.pair} ${t.direction} ${t.entryPrice}"))
                 // Straight to the note: auto screenshots of 4 timeframes are attached in the background
                 noteEditor = NoteTarget.Trade(t.id)
                 autoScreenshots(t)
             }
             onDone(true)
-        } catch (e: Exception) { showToast(e.message ?: tr("Хатогӣ")); onDone(false) }
+        } catch (e: Exception) { showError(e.message ?: tr("Хатогӣ")); onDone(false) }
     }
 
     /** Close an open trade at once at the last live price (the server confirms in the background) */
@@ -217,6 +245,7 @@ class AppViewModel @Inject constructor(
             merged(t, local)?.let { journal.upsertLocal(it) }
         }
         showToast(tr("Савдо баста шуд")); onDone()
+        t?.let { tt -> com.journal.app.notify.Notifier.trade(app, tt.id, "CLOSED", com.journal.app.notify.Notifier.tradeText(tt.pair, "CLOSED", null, trades.value.firstOrNull { it.id == id }?.pnl ?: 0.0)) }
         sync(id, t) { api.patchTrade(id, server) }
     }
 
@@ -239,7 +268,7 @@ class AppViewModel @Inject constructor(
                 if ((inFlight[id] ?: 1) <= 1 && fresh != null) journal.upsertLocal(fresh)
             } catch (e: Exception) {
                 before?.let { journal.upsertLocal(it) }
-                showToast(e.message ?: tr("Хатогӣ"))
+                showError(e.message ?: tr("Хатогӣ"))
                 if ((e as? ApiException)?.status == 409) telemetry.log("locked_edit_attempt", activePair, id)
             } finally {
                 inFlight[id] = ((inFlight[id] ?: 1) - 1).coerceAtLeast(0)
@@ -251,7 +280,7 @@ class AppViewModel @Inject constructor(
     /** Cancel a pending limit order */
     fun cancelPending(id: String, onDone: () -> Unit = {}) = viewModelScope.launch {
         try { api.deleteTrade(id); journal.removeLocal(listOf(id)); if (selectedId == id) selectedId = trades.value.firstOrNull { it.pair == activePair && it.id != id }?.id; showToast(tr("Лимитный ордер отменён")) }
-        catch (e: Exception) { showToast(e.message ?: tr("Хатогӣ")) }
+        catch (e: Exception) { showError(e.message ?: tr("Хатогӣ")) }
         onDone()
     }
 
@@ -301,13 +330,13 @@ class AppViewModel @Inject constructor(
                         realIds[id] = saved.id
                         journal.notes.value = journal.notes.value.map { if (it.id == id) saved.copy(body = it.body, title = it.title, mood = it.mood, tags = it.tags, screenshotPaths = it.screenshotPaths) else it }
                         saved
-                    } catch (e: Exception) { journal.notes.value = journal.notes.value.filter { it.id != id }; showToast(e.message ?: tr("Хатогӣ")); null }
+                    } catch (e: Exception) { journal.notes.value = journal.notes.value.filter { it.id != id }; showError(e.message ?: tr("Хатогӣ")); null }
                 }
             }
         } else viewModelScope.launch {
             val real = realNoteId(id) ?: return@launch
             noteLock.withLock {
-                try { api.patchNote(real, body) } catch (e: Exception) { showToast(e.message ?: tr("Хатогӣ")) }
+                try { api.patchNote(real, body) } catch (e: Exception) { showError(e.message ?: tr("Хатогӣ")) }
             }
         }
         return local
@@ -320,7 +349,7 @@ class AppViewModel @Inject constructor(
         ai.newChat(); ai.loadConvs(); selectedId = null
         runCatching { journal.bootstrap() }
         showToast(tr("Все данные удалены")); true
-    } catch (e: Exception) { showToast(e.message ?: tr("Хатогӣ")); false }
+    } catch (e: Exception) { showError(e.message ?: tr("Хатогӣ")); false }
 
     /** Swipe-to-delete of a trade (after confirmation): gone at once; the balance keeps its result */
     suspend fun deleteTrade(id: String): Boolean {
@@ -334,7 +363,7 @@ class AppViewModel @Inject constructor(
         viewModelScope.launch {
             try { api.deleteTrade(id) } catch (e: Exception) {
                 t?.let { journal.upsertLocal(it) }; if (prof != null) journal.profile.value = prof
-                showToast(e.message ?: tr("Хатогӣ"))
+                showError(e.message ?: tr("Хатогӣ"))
             }
         }
         return true
@@ -346,7 +375,7 @@ class AppViewModel @Inject constructor(
         val rid = realIds[id] ?: id
         journal.notes.value = prev.filter { it.id != id && it.id != rid }
         viewModelScope.launch {
-            try { realNoteId(id)?.let { api.delete("/api/notes/$it") } } catch (e: Exception) { journal.notes.value = prev; showToast(e.message ?: tr("Хатогӣ")) }
+            try { realNoteId(id)?.let { api.delete("/api/notes/$it") } } catch (e: Exception) { journal.notes.value = prev; showError(e.message ?: tr("Хатогӣ")) }
         }
         return true
     }
@@ -362,7 +391,7 @@ class AppViewModel @Inject constructor(
 
     fun patch(id: String, body: JsonObject, ok: String? = null) = viewModelScope.launch { patchNow(id, body, ok) }
     fun lock(id: String) = viewModelScope.launch {
-        try { journal.lock(id); showToast(tr("Қулф карда шуд")); telemetry.log("trade_lock", activePair, id) } catch (e: Exception) { showToast(e.message ?: tr("Хатогӣ")) }
+        try { journal.lock(id); showToast(tr("Қулф карда шуд")); telemetry.log("trade_lock", activePair, id) } catch (e: Exception) { showError(e.message ?: tr("Хатогӣ")) }
     }
     suspend fun addTaxonomy(type: String, label: String): String = runCatching { journal.addTaxonomy(type, label).label }.getOrElse { if (type == "tag" && !label.startsWith("#")) "#$label" else label }
 

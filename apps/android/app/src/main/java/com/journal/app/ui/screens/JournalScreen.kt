@@ -18,6 +18,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -105,14 +111,21 @@ fun JournalScreen(vm: AppViewModel) {
             loadingOlder = false
         }
     }
-    LaunchedEffect(vm.activePair, vm.timeframe, trade?.id, trade?.closedAt) {
+    var seriesKey by remember { mutableStateOf("") }
+    var heldLevel by remember { mutableStateOf<Pair<String, Double>?>(null) }
+    LaunchedEffect(vm.activePair, vm.timeframe, trade?.id, trade?.closedAt, vm.refreshTick) {
         loading = true; error = null
+        // Another pair or timeframe: never keep showing the previous candles
+        val key = "${vm.activePair}|${vm.timeframe}"
+        if (key != seriesKey) { candles = emptyList(); seriesKey = key; decimals = vm.instrument(vm.activePair)?.decimals ?: decimals }
         val arch = archived.firstOrNull { it.id == trade?.id }
         if (arch != null) { candles = vm.archive.candlesOf(arch); loading = false; return@LaunchedEffect } // from the phone archive
         // Window: 200 candles before the entry up to now (or a long stretch after an old trade)
         val now = System.currentTimeMillis() / 1000
         val from = trade?.let { Fmt.epoch(it.openedAt) - sec * 200 }
         val to = trade?.let { minOf(now, Fmt.epoch(it.openedAt) + sec * 1300) }
+        // The phone's compressed history shows at once; the server answer replaces it a moment later
+        if (candles.isEmpty()) runCatching { vm.journal.local(vm.activePair, vm.timeframe, from, to) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { candles = it }
         try { val r = vm.journal.candles(vm.activePair, vm.timeframe, from, to); candles = r.candles; decimals = r.decimals; error = null }
         catch (e: Exception) { if (candles.isEmpty()) error = e.message ?: tr("Хатогӣ") }
         loading = false
@@ -171,15 +184,21 @@ fun JournalScreen(vm: AppViewModel) {
                     info != null || selPending != null -> { info = null; selPending = null; levels = false } // second tap hides the panel
                     // Tap on the BUY/SELL marker shows entry / SL / TP; a tap anywhere else hides them again
                     e.near -> { levels = true; info = null }
-                    else -> { levels = false; info = e.bar }
+                    else -> { levels = false; info = if (vm.showCandleInfo) e.bar else null }
                 }
             }, modifier = Modifier.fillMaxSize(), pending = pendingLines, selectedPending = selPending?.id ?: trade?.takeIf { it.isPending }?.id,
                 marked = info?.time, onNeedOlder = { loadOlder() }, drawKey = vm.activePair, focus = trade?.let { Fmt.epoch(it.openedAt) }, livePnl = livePnlTop,
                 onLevelSet = if (trade != null && trade.isOpen) { kind, price ->
-                    val v = String.format(java.util.Locale.US, "%.${decimals}f", price).toDouble()
+                    // Ask first: the moved level waits on the chart until «Подтвердить»
                     levels = true
-                    vm.patch(trade.id, kotlinx.serialization.json.buildJsonObject { put(kind, kotlinx.serialization.json.JsonPrimitive(v)) }, if (kind == "tp") tr("Take-Profit: {p}", "p" to Fmt.price(v, decimals)) else tr("Stop-Loss: {p}", "p" to Fmt.price(v, decimals)))
-                } else null)
+                    heldLevel = kind to String.format(java.util.Locale.US, "%.${decimals}f", price).toDouble()
+                } else null, heldLevel = heldLevel)
+            val hl = heldLevel
+            if (hl != null && trade != null) LevelConfirm(hl.first, trade.let { if (hl.first == "tp") it.tp else it.sl }, hl.second, decimals, onCancel = { heldLevel = null }) {
+                val (kind, v) = hl
+                heldLevel = null
+                vm.patch(trade.id, kotlinx.serialization.json.buildJsonObject { put(kind, kotlinx.serialization.json.JsonPrimitive(v)) }, if (kind == "tp") tr("Take-Profit: {p}", "p" to Fmt.price(v, decimals)) else tr("Stop-Loss: {p}", "p" to Fmt.price(v, decimals)))
+            }
             if (loadingOlder) Spinner(12.dp, C.TextMuted, 1.2.dp, Modifier.align(Alignment.CenterStart).padding(start = 10.dp))
             if (loading && candles.isEmpty()) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 Spinner(18.dp); Text(tr("Боркунии чарт…"), style = T.sans(11, color = C.TextMuted), modifier = Modifier.padding(top = 8.dp))
@@ -221,6 +240,8 @@ fun JournalScreen(vm: AppViewModel) {
                 Text(tr("Аввалин савдои худро илова кунед, то омор ва таҳлил фаъол шаванд."), style = T.sans(12, color = C.TextSecondary))
                 PrimaryButton(tr("+ Сабти аввал"), Modifier.padding(top = 10.dp)) { vm.newTradeOpen = true }
             }
+            // Room at the very bottom so the last block never touches the pinned BUY / SELL bar
+            Spacer(Modifier.height(20.dp))
         }
         sides()
         }
@@ -228,7 +249,7 @@ fun JournalScreen(vm: AppViewModel) {
     }
 
     val strip: @Composable () -> Unit = { ControlStrip(vm, trade, pairTrades, replayOn, playing, speed, count, candles, chartTrade, inst?.let { AssetClass.of(it.assetClass) }, inst?.contractSize ?: 1.0, { replayOn = it.first; playing = it.second; count = it.third }, { speed = it }) }
-    if (fs) { Column(Modifier.fillMaxSize().background(C.Canvas)) { strip(); chartCard(Modifier.weight(1f).fillMaxWidth()); below() }; return }
+    if (fs) { Column(Modifier.fillMaxSize().background(C.Canvas).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars)) { strip(); chartCard(Modifier.weight(1f).fillMaxWidth()); below(); Spacer(Modifier.height(8.dp)) }; return }
 
     Column(Modifier.fillMaxSize()) {
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -240,7 +261,7 @@ fun JournalScreen(vm: AppViewModel) {
         chartCard(Modifier.height(260.dp).fillMaxWidth())
         below()
         MyNotesBlock(vm, trade)
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(20.dp))
     }
     // BUY / SELL stay pinned at the bottom while the page scrolls
     sides()
@@ -309,7 +330,43 @@ private fun MyNotesBlock(vm: AppViewModel, t: TradeDto) {
                 t.tags.take(3).forEach { TagPill(it, small = true) }
             } else if (shooting == null) Text(tr("Пусто — нажмите, чтобы записать"), style = T.sans(11, color = C.TextMuted), modifier = Modifier.padding(top = 2.dp))
         }
+        // A still, dimmed candle figure on the right, melting into the card on both sides
+        NotesCandles(Modifier.padding(horizontal = 6.dp).size(width = 104.dp, height = 44.dp))
         if (shooting != null) Spinner(14.dp) else Icon(Ic.ChevronRight, null, tint = C.TextMuted, modifier = Modifier.size(16.dp))
+    }
+}
+
+/** Static candlestick figure (no animation): a calm up-move with a pullback, dark tones, faded at both edges */
+@Composable
+internal fun NotesCandles(modifier: Modifier) {
+    // open, high, low, close — hand-composed so the figure reads well at any size
+    val bars = remember {
+        listOf(
+            doubleArrayOf(40.0, 44.0, 33.0, 36.0), doubleArrayOf(36.0, 39.0, 30.0, 32.0), doubleArrayOf(32.0, 41.0, 31.0, 39.0),
+            doubleArrayOf(39.0, 47.0, 37.0, 45.0), doubleArrayOf(45.0, 48.0, 40.0, 42.0), doubleArrayOf(42.0, 52.0, 41.0, 50.0),
+            doubleArrayOf(50.0, 58.0, 48.0, 56.0), doubleArrayOf(56.0, 59.0, 50.0, 52.0), doubleArrayOf(52.0, 55.0, 47.0, 49.0),
+            doubleArrayOf(49.0, 60.0, 48.0, 58.0), doubleArrayOf(58.0, 67.0, 56.0, 65.0), doubleArrayOf(65.0, 69.0, 60.0, 62.0),
+            doubleArrayOf(62.0, 72.0, 61.0, 70.0),
+        )
+    }
+    androidx.compose.foundation.Canvas(modifier) {
+        val lo = bars.minOf { it[2] }; val hi = bars.maxOf { it[1] }
+        val pad = size.height * 0.08f
+        fun y(v: Double) = (pad + (1 - (v - lo) / (hi - lo)) * (size.height - 2 * pad)).toFloat()
+        val step = size.width / bars.size
+        val bw = step * 0.56f
+        bars.forEachIndexed { i, b ->
+            val cx = step * (i + 0.5f)
+            // Soft shadow-fade on both sides: candles dissolve towards the left and right edges
+            val edge = (minOf(cx, size.width - cx) / (size.width * 0.34f)).coerceIn(0f, 1f)
+            val fade = edge * edge * (3 - 2 * edge)
+            val col = (if (b[3] >= b[0]) C.Emerald else C.Danger).copy(alpha = 0.34f * fade)
+            val t = y(maxOf(b[0], b[3])); val bt = y(minOf(b[0], b[3]))
+            // Wicks only outside the body (translucent colours would show them through it)
+            if (y(b[1]) < t) drawLine(col, Offset(cx, y(b[1])), Offset(cx, t), 1.dp.toPx())
+            if (y(b[2]) > bt) drawLine(col, Offset(cx, bt), Offset(cx, y(b[2])), 1.dp.toPx())
+            drawRoundRect(col, Offset(cx - bw / 2, t), Size(bw, (bt - t).coerceAtLeast(1.5f)), androidx.compose.ui.geometry.CornerRadius(1.2.dp.toPx()))
+        }
     }
 }
 
@@ -321,19 +378,22 @@ private fun ControlStrip(
     ac: AssetClass?, cs: Double, setReplay: (Triple<Boolean, Boolean, Int>) -> Unit, setSpeed: (Int) -> Unit,
 ) {
     val tz = vm.tz
-    fun nav(d: Int) { if (t != null && list.size > 1) { val i = list.indexOfFirst { it.id == t.id }.coerceAtLeast(0); vm.select(list[(i + d + list.size) % list.size].id) } }
+    // No wrap-around: at the first / last trade the arrow in that direction is disabled
+    val cur = if (t == null) -1 else list.indexOfFirst { it.id == t.id }
+    fun canNav(d: Int) = cur >= 0 && cur + d in list.indices
+    fun nav(d: Int) { if (canNav(d)) vm.select(list[cur + d].id) }
     Row(Modifier.fillMaxWidth().height(50.dp).background(C.Surface).hairlineBottom().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         // Pair + <date, BUY/SELL> fade out while replay controls are shown, and come back on pause/stop
         InstrumentSelector(vm)
         AnimatedVisibility(!replayOn || !playing, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (t != null) {
-                    IconBtn(Ic.ChevronLeft, tr("Пешина"), size = 15.dp) { nav(1) }
+                    IconBtn(Ic.ChevronLeft, tr("Пешина"), size = 15.dp, enabled = canNav(1)) { nav(1) }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Row { Text(if (t.isPending) "LIMIT" else t.direction, style = T.mono(11, FontWeight.SemiBold, if (t.isPending) C.TextSecondary else if (t.buy) C.Emerald else C.Danger)); Text(" ${Fmt.time(t.openedAt, tz)}", style = T.mono(11)) }
                         Text(Fmt.dateShort(t.openedAt, tz), style = T.mono(9, color = C.TextSecondary))
                     }
-                    IconBtn(Ic.ChevronRight, tr("Баъдина"), size = 15.dp) { nav(-1) }
+                    IconBtn(Ic.ChevronRight, tr("Баъдина"), size = 15.dp, enabled = canNav(-1)) { nav(-1) }
                 }
             }
         }
@@ -441,5 +501,28 @@ fun Sparkline(c: List<Candle>, win: Boolean, modifier: Modifier) {
             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
         drawPath(path, if (win) C.Emerald else C.Danger, style = androidx.compose.ui.graphics.drawscope.Stroke(1.25.dp.toPx()))
+    }
+}
+
+/** «Move Take-Profit / Stop-Loss?» — two equal blocks: Отмена | Подтвердить */
+@Composable
+private fun LevelConfirm(kind: String, old: Double?, new: Double, dec: Int, onCancel: () -> Unit, onConfirm: () -> Unit) {
+    val name = if (kind == "tp") "Take-Profit" else "Stop-Loss"
+    val col = if (kind == "tp") C.Emerald else C.Danger
+    BottomSheet(onCancel) {
+        Text(tr("Переместить {k}?", "k" to name), style = T.sans(15, FontWeight.SemiBold))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(old?.let { Fmt.price(it, dec) } ?: "—", style = T.mono(14, color = C.TextSecondary))
+            Text("  →  ", style = T.mono(14, color = C.TextMuted))
+            Text(Fmt.price(new, dec), style = T.mono(14, FontWeight.SemiBold, col))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(R2.Ctl)).border(1.dp, C.Hairline, RoundedCornerShape(R2.Ctl)).clickable(onClick = onCancel), contentAlignment = Alignment.Center) {
+                Text(tr("Отмена"), style = T.sans(13, FontWeight.Medium, C.TextSecondary))
+            }
+            Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(R2.Ctl)).background(col).clickable(onClick = onConfirm), contentAlignment = Alignment.Center) {
+                Text(tr("Подтвердить"), style = T.sans(13, FontWeight.SemiBold, C.Canvas))
+            }
+        }
     }
 }

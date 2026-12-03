@@ -20,6 +20,7 @@ import com.journal.app.domain.Candle
 import com.journal.app.ui.chart.ChartTrade
 import com.journal.app.ui.chart.NativeChart
 import com.journal.app.ui.components.Markdown
+import com.journal.app.ui.components.ToastHost
 import com.journal.app.ui.theme.C
 import com.journal.app.ui.theme.JournalTheme
 import org.junit.Assert.assertTrue
@@ -124,5 +125,24 @@ class RenderTest {
             }
         } } }
         save("emotions")
+    }
+
+    @Test fun refreshToastNotes() {
+        rule.mainClock.autoAdvance = false
+        rule.setContent { JournalTheme { Column(Modifier.size(380.dp, 330.dp).background(C.Canvas).testTag("shot")) {
+            Box(Modifier.fillMaxWidth().height(80.dp)) { com.journal.app.ui.components.RefreshCandles(Modifier.fillMaxWidth().height(80.dp), 1f, false) }
+            Box(Modifier.fillMaxWidth().height(80.dp)) { com.journal.app.ui.components.RefreshCandles(Modifier.fillMaxWidth().height(80.dp), 1f, true) }
+            Box(Modifier.fillMaxWidth().height(60.dp).background(C.Surface)) { com.journal.app.ui.screens.NotesCandles(Modifier.padding(start = 200.dp, top = 8.dp).size(104.dp, 44.dp)) }
+            Box(Modifier.fillMaxWidth().height(110.dp)) {
+                ToastHostPreview()
+            }
+        } } }
+        rule.mainClock.advanceTimeBy(300)
+        save("refresh")
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun androidx.compose.foundation.layout.BoxScope.ToastHostPreview() {
+        ToastHost(ToastMsg(1, "Сработал Take-Profit: XAUUSD +\$120.00", ToastKind.OK)) {}
     }
 }

@@ -76,9 +76,9 @@ fun Modifier.hairlineBottom() = this.drawBehind {
 }
 
 @Composable
-fun IconBtn(icon: ImageVector, desc: String, tint: Color = C.TextSecondary, size: Dp = 18.dp, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(modifier.padding(4.dp).tap(onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = desc, tint = tint, modifier = Modifier.size(size))
+fun IconBtn(icon: ImageVector, desc: String, tint: Color = C.TextSecondary, size: Dp = 18.dp, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(modifier.padding(4.dp).then(if (enabled) Modifier.tap(onClick) else Modifier), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = desc, tint = if (enabled) tint else tint.copy(alpha = 0.25f), modifier = Modifier.size(size))
     }
 }
 
@@ -204,8 +204,8 @@ fun ThinBar(fraction: Float, color: Color) {
 }
 
 @Composable
-fun RowScope.KpiCard(label: String, value: Double, format: (Double) -> String, color: Color, sub: String, key: Any? = null) {
-    Column(Modifier.weight(1f).surface(R2.Ctl).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+fun RowScope.KpiCard(label: String, value: Double, format: (Double) -> String, color: Color, sub: String, key: Any? = null, bordered: Boolean = true) {
+    Column(Modifier.weight(1f).surface(R2.Ctl, border = if (bordered) C.Hairline else Color.Transparent).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, style = T.sans(11, color = C.TextSecondary))
         CountUpText(value, format, T.mono(18, FontWeight.SemiBold, color), key)
         Text(sub, style = T.mono(11, color = C.TextMuted))

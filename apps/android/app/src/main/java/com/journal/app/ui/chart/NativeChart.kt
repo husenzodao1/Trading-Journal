@@ -86,6 +86,8 @@ fun NativeChart(
     livePnl: Double? = null,
     /** Open trade: drag the ENTRY line up/down to set SL / TP (kind = "sl" | "tp") */
     onLevelSet: ((kind: String, price: Double) -> Unit)? = null,
+    /** A moved SL / TP waiting for confirmation: drawn as if still being dragged */
+    heldLevel: Pair<String, Double>? = null,
     /** Drawing tools (pencil next to the fullscreen icon); drawings are saved per this key (the pair) */
     drawKey: String? = null,
 ) {
@@ -144,10 +146,15 @@ fun NativeChart(
         focus?.let { f -> val ei = candles.indexOfLast { it.time <= f }; if (ei >= 0 && ei < rightIdx - barsVisible * 0.85f) rightIdx = (ei + barsVisible * 0.45f).coerceAtMost(candles.size - 1f + 3f) }
     }
     LaunchedEffect(fitKey) { fit() }
-    var firstTime by remember { androidx.compose.runtime.mutableLongStateOf(data.firstOrNull()?.time ?: 0L) }
-    LaunchedEffect(data.firstOrNull()?.time) {
+    // Older history prepended to the SAME series → shift the view so it stays put.
+    // A new pair / timeframe (other candles) never shifts: the view is fitted instead.
+    var firstTime by remember(fitKey) { androidx.compose.runtime.mutableLongStateOf(0L) }
+    LaunchedEffect(fitKey, data.firstOrNull()?.time) {
         val ft = data.firstOrNull()?.time ?: return@LaunchedEffect
-        if (firstTime != 0L && ft < firstTime) { val added = data.indexOfFirst { it.time >= firstTime }; if (added > 0) rightIdx += added } // history prepended → keep the view
+        if (firstTime != 0L && ft < firstTime) {
+            val added = data.indexOfFirst { it.time == firstTime }
+            if (added > 0) rightIdx += added
+        }
         firstTime = ft
     }
     LaunchedEffect(data.size) { if (rightIdx >= data.size - 4) rightIdx = data.size - 1f + 3f }
@@ -341,7 +348,7 @@ fun NativeChart(
             }
         }),
     ) {
-        drawChart(tm, data, trade, decimals, levels, barsVisible, rightIdx, yShift, yScale, axisW, timeH, tz, pending, selectedPending, marked, bounce, livePnl, dragLevel)
+        drawChart(tm, data, trade, decimals, levels, barsVisible, rightIdx, yShift, yScale, axisW, timeH, tz, pending, selectedPending, marked, bounce, livePnl, dragLevel ?: heldLevel)
         if (data.isNotEmpty() && (drawings.isNotEmpty() || tool != null)) {
             val (lo, hi) = priceRange(data, trade, levels, barsVisible, rightIdx, yShift, yScale)
             val g = PlotGeo(data, size.width - axisW, size.height - timeH, lo, hi, rightIdx, barsVisible)
@@ -373,7 +380,7 @@ fun NativeChart(
                             if (tool == t) { tool = null; cursor = null; firstPt = null } else { tool = t; cursor = null; firstPt = null; selectedDraw = null }
                         }
                     }
-                    ToolBtn(com.journal.app.ui.components.Ic.Trash, false, plain = true, enabled = selectedDraw != null, onLong = { persist(emptyList()); selectedDraw = null }) {
+                    ToolBtn(com.journal.app.ui.components.Ic.Ban, false, plain = true, enabled = selectedDraw != null, onLong = { persist(emptyList()); selectedDraw = null }) {
                         selectedDraw?.let { id -> persist(drawings.filter { it.id != id }); selectedDraw = null }
                     }
                 }
@@ -475,8 +482,10 @@ private fun DrawScope.drawChart(
             val c = data[k]; val xx = x(k)
             if (xx < -barW || xx > plotW + barW) continue
             val col = if (c.close >= c.open) C.Emerald else C.Danger
-            drawLine(col, Offset(xx, y(c.high)), Offset(xx, y(c.low)), max(1f, barW * 0.08f))
             val top = y(max(c.open, c.close)); val bot = y(min(c.open, c.close))
+            // Wicks end at the body edges — never through the body
+            drawLine(col, Offset(xx, y(c.high)), Offset(xx, top), max(1f, barW * 0.08f))
+            drawLine(col, Offset(xx, bot), Offset(xx, y(c.low)), max(1f, barW * 0.08f))
             drawRect(col, Offset(xx - bodyW / 2, top), Size(bodyW, (bot - top).coerceAtLeast(1f)))
         }
         // Tapped candle: a tiny arrow above it, gently bouncing

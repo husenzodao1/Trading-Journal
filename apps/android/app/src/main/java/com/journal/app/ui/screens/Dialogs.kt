@@ -147,15 +147,15 @@ fun NewTradeDialog(vm: AppViewModel) {
                 Spacer(Modifier.width(6.dp))
                 PrimaryButton(if (limit) tr("Выставить") else tr("Сабт"), busy = busy) {
                     val e = num(entry); val l = num(lot)
-                    if (entry.isNotBlank() && (e == null || e <= 0)) { vm.showToast(tr("Нархи даромад нодуруст аст")); return@PrimaryButton }
-                    if (limit && e == null) { vm.showToast(tr("Для лимитного ордера укажите цену")); return@PrimaryButton }
-                    if (l == null || l <= 0) { vm.showToast(tr("Ҳаҷм нодуруст аст")); return@PrimaryButton }
+                    if (entry.isNotBlank() && (e == null || e <= 0)) { vm.showError(tr("Нархи даромад нодуруст аст")); return@PrimaryButton }
+                    if (limit && e == null) { vm.showError(tr("Для лимитного ордера укажите цену")); return@PrimaryButton }
+                    if (l == null || l <= 0) { vm.showError(tr("Ҳаҷм нодуруст аст")); return@PrimaryButton }
                     val opened = if (limit) now.withSecond(0).withNano(0) else {
                         val hm = time.split(":").mapNotNull { it.toIntOrNull() }
-                        if (hm.size != 2 || hm[0] !in 0..23 || hm[1] !in 0..59) { vm.showToast(tr("Соат бояд ЧЧ:ДД бошад")); return@PrimaryButton }
+                        if (hm.size != 2 || hm[0] !in 0..23 || hm[1] !in 0..59) { vm.showError(tr("Соат бояд ЧЧ:ДД бошад")); return@PrimaryButton }
                         now.withHour(hm[0]).withMinute(hm[1]).withSecond(0).withNano(0)
                     }
-                    if (opened.toInstant().isAfter(Instant.now().plusSeconds(60))) { vm.showToast(tr("Вақт дар оянда буда наметавонад")); return@PrimaryButton }
+                    if (opened.toInstant().isAfter(Instant.now().plusSeconds(60))) { vm.showError(tr("Вақт дар оянда буда наметавонад")); return@PrimaryButton }
                     val rules = opts("rule")
                     busy = true
                     // After saving the app goes straight to the trade note (auto screenshots are attached there)
@@ -192,13 +192,21 @@ fun SettingsDialog(vm: AppViewModel) {
             var saving by remember { mutableStateOf(false) }
             PrimaryButton(tr("Захира кардан"), Modifier.fillMaxWidth(), busy = saving) {
                 val b = num(bal); val l = num(limit)
-                if (b == null || b < 0 || l == null || l <= 0 || l > 100) { vm.showToast(tr("Қиматҳо нодурустанд")); return@PrimaryButton }
+                if (b == null || b < 0 || l == null || l <= 0 || l > 100) { vm.showError(tr("Қиматҳо нодурустанд")); return@PrimaryButton }
                 saving = true
                 scope.launch {
                     runCatching { vm.journal.saveProfile(buildJsonObject { put("manual_balance", JsonPrimitive(b)); put("daily_loss_limit_pct", JsonPrimitive(l)); put("default_leverage", JsonPrimitive(lev)) }) }
-                        .onSuccess { vm.showToast(tr("Захира шуд")); vm.settingsOpen = false }.onFailure { vm.showToast(it.message ?: tr("Хатогӣ")) }
+                        .onSuccess { vm.showToast(tr("Захира шуд")); vm.settingsOpen = false }.onFailure { vm.showError(it.message ?: tr("Хатогӣ")) }
                     saving = false
                 }
+            }
+            // Candle data panel on a candle tap (off by default — it covers the chart)
+            Row(Modifier.fillMaxWidth().surface(R2.Ctl, C.Canvas).clickable { vm.setCandleInfo(!vm.showCandleInfo) }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(tr("Данные свечи"), style = T.sans(13, FontWeight.Medium))
+                    Text(tr("Показывать OHLC при нажатии на свечу"), style = T.sans(11, color = C.TextMuted))
+                }
+                Toggle(vm.showCandleInfo)
             }
             // Забони интерфейс (бе бақайдгирӣ — барнома танҳо барои соҳиб)
             Column {
@@ -242,5 +250,14 @@ fun SettingsDialog(vm: AppViewModel) {
                 Text("  " + tr("Выйти"), style = T.sans(13, color = C.TextPrimary))
             }
         }
+    }
+}
+
+/** Small switch: track + knob that glides */
+@Composable
+internal fun Toggle(on: Boolean) {
+    val k by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, androidx.compose.animation.core.tween(180), label = "tg")
+    Box(Modifier.size(38.dp, 22.dp).clip(RoundedCornerShape(50)).background(androidx.compose.ui.graphics.lerp(C.Elevated, C.Emerald, k)).padding(3.dp)) {
+        Box(Modifier.then(Modifier.padding(start = 16.dp * k)).size(16.dp).clip(RoundedCornerShape(50)).background(androidx.compose.ui.graphics.lerp(C.TextMuted, C.Canvas, k)))
     }
 }

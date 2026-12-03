@@ -1,7 +1,7 @@
 /**
  * Муҳаррики шамъҳо бо 3 сатҳ:
  *   1) шамъҳои брокери MT5-и худи корбар (source = 'mt5:<userId>');
- *   2) кэши доимии Supabase `candles_cache` (< 20ms);
+ *   2) кэши доимии Supabase `candle_blocks` — блокҳои фишурдаи 512 шамъӣ (lz4), таърих ҳеҷ гоҳ нест намешавад;
  *   3) манбаи бе калид: OKX / Gate.io (крипто) ё Yahoo Chart (H4 аз H1 ҷамъ мешавад).
  */
 import 'server-only';
@@ -35,15 +35,11 @@ async function fetchUpstream(inst: Instrument, tf: Timeframe, start: number, end
 }
 
 async function readCache(symbol: string, tf: Timeframe, source: string, start: number, end: number) {
-  const { data, error } = await serverClient()
-    .from('candles_cache')
-    .select('ts,open,high,low,close,volume,fetched_at')
-    .eq('symbol', symbol).eq('timeframe', tf).eq('source', source)
-    .gte('ts', start).lte('ts', end)
-    .order('ts', { ascending: true })
-    .limit(3000);
+  // Candles live in compressed blocks of 512 (candle_blocks, lz4); the RPC unpacks only the blocks in range
+  const { data, error } = await serverClient().rpc('candles_range', { p_symbol: symbol, p_tf: tf, p_source: source, p_start: start, p_end: end, p_limit: 3000 });
   if (error) throw error;
-  return (data ?? []).map((r) => ({ time: Number(r.ts), open: r.open, high: r.high, low: r.low, close: r.close, volume: r.volume, fetched_at: r.fetched_at as string }));
+  const rows = (data ?? []) as Array<{ ts: number | string; open: number; high: number; low: number; close: number; volume: number; fetched_at: string }>;
+  return rows.map((r) => ({ time: Number(r.ts), open: r.open, high: r.high, low: r.low, close: r.close, volume: r.volume, fetched_at: r.fetched_at }));
 }
 
 export async function writeCache(symbol: string, tf: Timeframe, source: string, candles: Candle[]) {

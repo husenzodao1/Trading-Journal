@@ -442,12 +442,12 @@ fun CalendarScreen(vm: AppViewModel) {
             com.journal.app.ui.components.InAppSelect(vm.activePair, pairs.map { it to it }, { p -> vm.instrument(p)?.let { vm.setPair(it) } }, textColor = C.TextPrimary, bare = true, alignEnd = true)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            KpiCard(tr("Натиҷаи моҳ"), monthPnl, { Fmt.money(it, true) }, if (monthPnl >= 0) C.Emerald else C.Danger, " ", ym)
-            KpiCard(tr("Рӯзҳои фаъол"), month.size.toDouble(), { it.toInt().toString() }, C.TextPrimary, " ", ym)
+            KpiCard(tr("Натиҷаи моҳ"), monthPnl, { Fmt.money(it, true) }, if (monthPnl >= 0) C.Emerald else C.Danger, " ", ym, bordered = false)
+            KpiCard(tr("Рӯзҳои фаъол"), month.size.toDouble(), { it.toInt().toString() }, C.TextPrimary, " ", ym, bordered = false)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            KpiCard(tr("Рӯзҳои фоида"), month.values.count { l -> l.sumOf { it.pnl } > 0 }.toDouble(), { it.toInt().toString() }, C.Emerald, " ", ym)
-            KpiCard(tr("Беҳтарин рӯз"), (month.values.maxOfOrNull { l -> l.sumOf { it.pnl } } ?: 0.0).coerceAtLeast(0.0), { Fmt.money(it, true) }, C.Emerald, " ", ym)
+            KpiCard(tr("Рӯзҳои фоида"), month.values.count { l -> l.sumOf { it.pnl } > 0 }.toDouble(), { it.toInt().toString() }, C.Emerald, " ", ym, bordered = false)
+            KpiCard(tr("Беҳтарин рӯз"), (month.values.maxOfOrNull { l -> l.sumOf { it.pnl } } ?: 0.0).coerceAtLeast(0.0), { Fmt.money(it, true) }, C.Emerald, " ", ym, bordered = false)
         }
         Column(Modifier.fillMaxWidth().surface().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row { Fmt.WEEKDAYS_MINI.forEach { Text(it, style = T.sans(10, FontWeight.Medium, C.TextSecondary), modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center) } }

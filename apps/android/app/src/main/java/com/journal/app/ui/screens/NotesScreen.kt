@@ -1,5 +1,8 @@
 package com.journal.app.ui.screens
 
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionOnScreen
+
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -362,7 +365,7 @@ fun NoteEditor(vm: AppViewModel, target: NoteTarget) {
         uris.forEach { uri ->
             scope.launch {
                 runCatching { vm.api.uploadMedia(trade?.id, compressImage(ctx, uri, crop = false), "image/webp") }
-                    .onSuccess { p -> shots = (shots + p).distinct() }.onFailure { vm.showToast(it.message ?: tr("Хатогӣ")) }
+                    .onSuccess { p -> shots = (shots + p).distinct() }.onFailure { vm.showError(it.message ?: tr("Хатогӣ")) }
                 uploading -= 1
             }
         }
@@ -381,7 +384,7 @@ fun NoteEditor(vm: AppViewModel, target: NoteTarget) {
                 val day = trade?.let { Fmt.dateShort(it.openedAt, vm.tz) + " · " + Fmt.time(it.openedAt, vm.tz) } ?: (savedNote?.day ?: Fmt.todayIso(vm.tz)).let { d -> val ld = LocalDate.parse(d); "${ld.dayOfMonth} ${Fmt.MONTHS_SHORT[ld.monthValue - 1]} ${ld.year}" }
                 Text(day, style = T.mono(10, color = C.TextMuted))
             }
-            if (free != null || savedNote != null) IconBtn(Ic.Trash, tr("Удалить"), tint = C.TextMuted, size = 16.dp) {
+            if (free != null || savedNote != null) IconBtn(Ic.Ban, tr("Удалить"), tint = C.TextMuted, size = 16.dp) {
                 val id = savedNote?.id ?: return@IconBtn
                 scope.launch { if (vm.deleteNote(id)) vm.noteEditor = null }
             }
@@ -561,22 +564,42 @@ private fun AddTextSheet(title: String, hint: String, onDismiss: () -> Unit, onD
 
 @Composable
 fun BottomSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
-    // The system navigation bar height, read in the activity (a dialog window does not always get it)
-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // The navigation bar height is read from the activity window by every available way and the largest one wins
+    // (a dialog window does not always get insets, and some phones report 0 for the gesture bar)
+    val host = androidx.compose.ui.platform.LocalView.current
+    val den = androidx.compose.ui.platform.LocalDensity.current
+    val composeNav = with(den) { WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx() }
+    val rootNav = remember(host) {
+        androidx.core.view.ViewCompat.getRootWindowInsets(host)?.let { ins ->
+            maxOf(ins.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars()).bottom,
+                ins.getInsets(androidx.core.view.WindowInsetsCompat.Type.tappableElement()).bottom,
+                ins.getInsets(androidx.core.view.WindowInsetsCompat.Type.mandatorySystemGestures()).bottom)
+        } ?: 0
+    }
+    // Bottom edge of the real screen (activity root), in screen coordinates
+    val screenBottom = remember(host) { val loc = IntArray(2); host.rootView.getLocationOnScreen(loc); loc[1] + host.rootView.height }
     // A real window above the whole screen: dimmed backdrop + sheet sliding up from the bottom
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { w ->
             LaunchedEffect(w) { w.setDimAmount(0f); w.setWindowAnimations(0); w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE) }
         }
+        val dialogNav = with(den) { WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx() }
+        // If the dialog window reaches past the visible screen, lift the sheet by that much as well
+        var overflow by remember { mutableStateOf(0f) }
+        val navPx = maxOf(composeNav, rootNav.toFloat(), dialogNav, with(den) { 16.dp.toPx() })
+        val bottomPad = with(den) { (navPx + overflow).toDp() } + 20.dp
         var shown by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { shown = true }
         val a by animateFloatAsState(if (shown) 1f else 0f, tween(240), label = "sheet")
         var drag by remember { mutableStateOf(0f) }
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f * a)).tap(onDismiss), contentAlignment = Alignment.BottomCenter) {
+        Box(Modifier.fillMaxSize().onGloballyPositioned { c ->
+                val bottom = c.positionOnScreen().y + c.size.height
+                if (screenBottom > 0) overflow = (bottom - screenBottom).coerceIn(0f, 400f)
+            }.background(Color.Black.copy(alpha = 0.55f * a)).tap(onDismiss), contentAlignment = Alignment.BottomCenter) {
             Column(Modifier.fillMaxWidth().graphicsLayer { translationY = (1f - a) * 260.dp.toPx() + drag }
                 // Pull the sheet down to close it
                 .pointerInput(Unit) { detectVerticalDragGestures(onDragEnd = { if (drag > 120f) onDismiss() else drag = 0f }, onDragCancel = { drag = 0f }) { ch, dy -> ch.consume(); drag = (drag + dy).coerceAtLeast(0f) } }.clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)).background(C.Surface)
-                .border(1.dp, C.Hairline, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)).tap {}.imePadding().padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 22.dp + navBottom.coerceAtLeast(16.dp)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                .border(1.dp, C.Hairline, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)).tap {}.imePadding().padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = bottomPad), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 4.dp).clip(RoundedCornerShape(50)).background(C.Active))
                 content()
             }

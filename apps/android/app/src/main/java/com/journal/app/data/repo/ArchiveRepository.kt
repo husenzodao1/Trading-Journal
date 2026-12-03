@@ -61,8 +61,9 @@ class ArchiveRepository @Inject constructor(
                 val dir = File(ctx.filesDir, "archive/$id").apply { mkdirs() }
                 val files = b.screenshots.mapIndexedNotNull { i, s -> runCatching { File(dir, "$i.webp").apply { writeBytes(api.download(s.url)) }.absolutePath }.getOrNull() }
                 if (files.size != b.screenshots.size) continue // ҳамаи расмҳо бояд нигоҳ дошта шаванд
-                val tradeJson = json.encodeToString(JsonObject.serializer(), b.trade)
-                val candlesJson = json.encodeToString(ListSerializer(Candle.serializer()), b.candles)
+                // Stored compressed: trade JSON gzip, candles in the binary codec
+                val tradeJson = com.journal.app.data.local.Packer.pack(json.encodeToString(JsonObject.serializer(), b.trade))
+                val candlesJson = com.journal.app.data.local.CandleText.pack(b.candles, 6)
                 val hash = sha(tradeJson + candlesJson + files.joinToString("|"))
                 db.archive().put(ArchivedTrade(id, pair, Fmt.epoch(opened), tradeJson, b.candlesTf, candlesJson, files.joinToString("|"), b.checksum, hash, System.currentTimeMillis(), false))
                 // Санҷиши бозхонӣ
@@ -88,5 +89,8 @@ class ArchiveRepository @Inject constructor(
         }
     }
 
-    fun candlesOf(a: ArchivedTrade): List<Candle> = runCatching { json.decodeFromString(ListSerializer(Candle.serializer()), a.candlesJson) }.getOrDefault(emptyList())
+    fun candlesOf(a: ArchivedTrade): List<Candle> = runCatching {
+        if (com.journal.app.data.local.CandleText.isPacked(a.candlesJson)) com.journal.app.data.local.CandleText.unpack(a.candlesJson)
+        else json.decodeFromString(ListSerializer(Candle.serializer()), a.candlesJson)
+    }.getOrDefault(emptyList())
 }

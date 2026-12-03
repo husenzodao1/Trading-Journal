@@ -45,7 +45,17 @@ val Mono = FontFamily(
     Font(R.font.jetbrains_mono_600, FontWeight.SemiBold),
 )
 
+/** Manrope — the AI chat voice: rounder and more expressive than Inter, same calm geometry (Latin + Cyrillic) */
+val Manrope = FontFamily(
+    Font(R.font.manrope_400, FontWeight.Normal),
+    Font(R.font.manrope_500, FontWeight.Medium),
+    Font(R.font.manrope_600, FontWeight.SemiBold),
+    Font(R.font.manrope_700, FontWeight.Bold),
+)
+
 object T {
+    fun ai(size: Int, weight: FontWeight = FontWeight.Normal, color: Color = C.TextPrimary) =
+        TextStyle(fontFamily = Manrope, fontSize = size.sp, fontWeight = weight, color = color, letterSpacing = 0.sp)
     fun sans(size: Int, weight: FontWeight = FontWeight.Normal, color: Color = C.TextPrimary) =
         TextStyle(fontFamily = Inter, fontSize = size.sp, fontWeight = weight, color = color, letterSpacing = (-0.05).sp)
     fun mono(size: Int, weight: FontWeight = FontWeight.Normal, color: Color = C.TextPrimary) =

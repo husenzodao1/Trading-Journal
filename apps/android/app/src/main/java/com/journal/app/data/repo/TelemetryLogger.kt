@@ -23,14 +23,14 @@ class TelemetryLogger @Inject constructor(private val db: AppDatabase, private v
     fun log(event: String, pair: String? = null, tradeId: String? = null, meta: Map<String, Any?> = emptyMap()) {
         val m = JsonObject(meta.mapValues { (_, v) -> when (v) { null -> kotlinx.serialization.json.JsonNull; is Number -> JsonPrimitive(v); is Boolean -> JsonPrimitive(v); else -> JsonPrimitive(v.toString()) } })
         val ev = TelemetryEvent(event, pair, tradeId, m, Instant.now().toString())
-        scope.launch { db.queue().addTelemetry(TelemetryRow(json = api.json.encodeToString(TelemetryEvent.serializer(), ev))) }
+        scope.launch { db.queue().addTelemetry(TelemetryRow(json = com.journal.app.data.local.Packer.pack(api.json.encodeToString(TelemetryEvent.serializer(), ev)))) }
     }
 
     suspend fun flush() {
         while (true) {
             val batch = db.queue().telemetryBatch()
             if (batch.isEmpty()) return
-            val events = batch.mapNotNull { runCatching { api.json.decodeFromString(TelemetryEvent.serializer(), it.json) }.getOrNull() }
+            val events = batch.mapNotNull { runCatching { api.json.decodeFromString(TelemetryEvent.serializer(), com.journal.app.data.local.Packer.unpack(it.json)) }.getOrNull() }
             if (events.isNotEmpty()) api.telemetry(TelemetryBatch(events))
             db.queue().deleteTelemetry(batch.map { it.id })
         }
