@@ -102,8 +102,9 @@ class ApiClient @Inject constructor(
     suspend fun uploadMedia(tradeId: String?, bytes: ByteArray, mime: String): String {
         val token = auth.accessToken()
         val r = http.submitFormWithBinaryData("$base/api/media/upload", formData {
-            append("file", bytes, Headers.build { append(HttpHeaders.ContentType, mime); append(HttpHeaders.ContentDisposition, "filename=\"shot.webp\"") })
-            if (tradeId != null) append("trade_id", tradeId)
+            // Quoted names: Node's multipart parser rejects Ktor's default unquoted `name=file`
+            append("\"file\"", bytes, Headers.build { append(HttpHeaders.ContentType, mime); append(HttpHeaders.ContentDisposition, "filename=\"shot.webp\"") })
+            if (tradeId != null) append("\"trade_id\"", tradeId)
         }) { token?.let { header(HttpHeaders.Authorization, "Bearer $it") } }
         return decode(r, JsonObject.serializer())["path"]?.let { (it as kotlinx.serialization.json.JsonPrimitive).content } ?: throw ApiException(500, tr("Боркунии расм иҷро нашуд"))
     }

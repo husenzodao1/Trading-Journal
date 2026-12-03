@@ -42,8 +42,16 @@ export const PATCH = route(async (req: Request, { params }: Ctx) => {
     ...Object.fromEntries(Object.entries(patch).filter(([k, v]) => v !== undefined && k !== 'is_locked')),
   });
   const row = await buildTradeRow(user.id, merged);
-  const upd: Record<string, unknown> = { ...row };
+  let upd: Record<string, unknown> = { ...row };
   delete upd.user_id;
+  // Annotation-only edits (note, emotion, tags, discipline, screenshots) never touch prices/PnL —
+  // so they are allowed on past and locked trades too
+  const ANN = ['note', 'mood', 'tags', 'discipline_rules', 'screenshot_paths'];
+  const keys = Object.entries(patch).filter(([, v]) => v !== undefined).map(([k]) => k);
+  if (keys.length && keys.every((k) => ANN.includes(k))) {
+    upd = Object.fromEntries(keys.map((k) => [k, (row as Record<string, unknown>)[k]]));
+    if (keys.includes('discipline_rules')) upd.discipline_score = row.discipline_score;
+  }
   if (patch.is_locked) { upd.is_locked = true; upd.locked_at = new Date().toISOString(); }
   if (closingNow) upd.close_reason = 'manual';
   // A pending limit order keeps its status unless explicitly changed
