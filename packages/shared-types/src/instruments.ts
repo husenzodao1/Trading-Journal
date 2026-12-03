@@ -50,10 +50,12 @@ const CRYPTO: Array<[string, number]> = [
 const FOREX = ['EURUSD', 'GBPUSD', 'USDJPY', 'USDCHF', 'AUDUSD', 'USDCAD', 'NZDUSD', 'EURGBP', 'EURJPY', 'GBPJPY',
   'EURCHF', 'EURAUD', 'EURCAD', 'EURNZD', 'GBPAUD', 'GBPCAD', 'GBPCHF', 'AUDJPY', 'CADJPY', 'CHFJPY'];
 const OTHER: Array<[string, string, AssetClass, string, number, number]> = [
-  ['XAUUSD', 'Gold / USD', 'commodity_future', 'GC=F', 100, 2],
-  ['XAGUSD', 'Silver / USD', 'commodity_future', 'SI=F', 5000, 3],
-  ['XPTUSD', 'Platinum / USD', 'commodity_future', 'PL=F', 100, 2],
-  ['XPDUSD', 'Palladium / USD', 'commodity_future', 'PA=F', 100, 2],
+  // Spot metals: OKX USDT perpetuals track spot 24/7 with real 1-minute data (Yahoo futures had
+  // empty minutes and a futures premium vs spot)
+  ['XAUUSD', 'Gold / USD', 'commodity_future', 'XAU-USDT-SWAP', 100, 2],
+  ['XAGUSD', 'Silver / USD', 'commodity_future', 'XAG-USDT-SWAP', 5000, 3],
+  ['XPTUSD', 'Platinum / USD', 'commodity_future', 'XPT-USDT-SWAP', 100, 2],
+  ['XPDUSD', 'Palladium / USD', 'commodity_future', 'XPD-USDT-SWAP', 100, 2],
   ['USOIL', 'WTI Crude Oil', 'commodity_future', 'CL=F', 1000, 2],
   ['UKOIL', 'Brent Crude Oil', 'commodity_future', 'BZ=F', 1000, 2],
   ['NATGAS', 'Natural Gas', 'commodity_future', 'NG=F', 10000, 3],
@@ -67,7 +69,7 @@ export const FEATURED_INSTRUMENTS: Instrument[] = (() => {
   let i = 0;
   for (const [s, d] of CRYPTO) out.push({ symbol: s, display_name: `${s.slice(0, -4)} / USDT Perp`, asset_class: 'crypto_perp', provider: 'okx_swap', upstream_symbol: okxInstId(s), contract_size: 1, decimals: d, is_featured: true, sort_order: ++i });
   for (const s of FOREX) out.push({ symbol: s, display_name: `${s.slice(0, 3)} / ${s.slice(3)}`, asset_class: 'forex', provider: 'yahoo', upstream_symbol: `${s}=X`, contract_size: 100000, decimals: s.includes('JPY') ? 3 : 5, is_featured: true, sort_order: ++i });
-  for (const [s, n, ac, u, cs, d] of OTHER) out.push({ symbol: s, display_name: n, asset_class: ac, provider: 'yahoo', upstream_symbol: u, contract_size: cs, decimals: d, is_featured: true, sort_order: ++i });
+  for (const [s, n, ac, u, cs, d] of OTHER) out.push({ symbol: s, display_name: n, asset_class: ac, provider: u.endsWith('-SWAP') ? 'okx_swap' : 'yahoo', upstream_symbol: u, contract_size: cs, decimals: d, is_featured: true, sort_order: ++i });
   return out;
 })();
 

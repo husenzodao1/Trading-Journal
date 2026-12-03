@@ -8,7 +8,7 @@
 import { after } from 'next/server';
 import { parseBody, fail } from '@/lib/http';
 import { requireUser } from '@/lib/supabase/server';
-import { runChatTurn, categorize, fallbackTitle } from '@/lib/ai/chat';
+import { runChatTurn, categorize, fallbackTitle, chatTitle } from '@/lib/ai/chat';
 import { AIUnavailableError } from '@/lib/ai/provider';
 import { AIChatSchema, type UIBlock } from '@tj/shared';
 
@@ -27,12 +27,14 @@ export async function POST(req: Request) {
 
   let convId = body.conversation_id ?? null;
   let title = '';
+  let isNew = false;
   if (convId) {
     const { data } = await sb.from('ai_conversations').select('id,title').eq('id', convId).maybeSingle();
     if (!data) convId = null; else title = data.title;
   }
   if (!convId) {
     title = fallbackTitle(body.message || (body.attachments[0]?.name ?? ''));
+    isNew = true;
     const { data, error } = await sb.from('ai_conversations').insert({ user_id: user.id, title, category: categorize(body.message) }).select('id').single();
     if (error) return fail(error);
     convId = data.id as string;
@@ -102,6 +104,12 @@ export async function POST(req: Request) {
       await persist(finalStatus);
       await sb.from('ai_conversations').update({ status: 'idle', updated_at: new Date().toISOString(), last_message_at: new Date().toISOString(), ...(clientGone ? {} : { last_read_at: new Date(Date.now() + 1000).toISOString() }) }).eq('id', convId!);
       send('done', { message_id: asst?.id ?? null, status: finalStatus });
+      // A short topic title (not the first words of the message), in the conversation's language
+      const msgCount = (hist?.length ?? 0) + 2;
+      if ((isNew || msgCount <= 4) && finalStatus === 'done') {
+        const t = await chatTitle(body.message, text).catch(() => null);
+        if (t) await sb.from('ai_conversations').update({ title: t }).eq('id', convId!);
+      }
       try { (ctrl as ReadableStreamDefaultController<Uint8Array> | null)?.close(); } catch { /* */ }
     }
   })();

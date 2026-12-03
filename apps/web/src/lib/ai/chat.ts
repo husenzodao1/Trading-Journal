@@ -53,8 +53,8 @@ export async function buildContext(auth: AuthCtx, pair?: string) {
 function systemPrompt(snapshot: unknown, lang: 'ru' | 'en'): string {
   const ru = lang === 'ru';
   return [
-    ru ? 'Ты — профессиональный трейдер и наставник пользователя, а также аналитик его торгового журнала. Отвечай строго на русском языке.'
-       : 'You are a professional trader and the user\'s mentor, and the analyst of their trading journal. Answer strictly in English.',
+    'You are a professional trader, the user\'s mentor and the analyst of their trading journal.',
+    `LANGUAGE: always reply in the same language the user writes in (any language: Russian, English, Tajik, Uzbek, German, …). If the message has no clear language, reply in ${ru ? 'Russian' : 'English'}.`,
     'Rules:',
     '1) Never invent numbers. Every number must come from a tool result; call tools first.',
     '2) Market analysis / "what do you think about X" / entry ideas / checking a setup → ALWAYS call analyze_market_chart. You then receive real chart images of several timeframes: actually LOOK at them (structure, trend, liquidity, key levels, momentum, where SL/TP sit) and combine with the numbers. Top-down: higher timeframe bias → lower timeframe entry.',
@@ -148,3 +148,16 @@ export async function runChatTurn(
 
 export const fallbackTitle = (msg: string) => (msg.trim().split(/\s+/).slice(0, 6).join(' ') || 'New chat').slice(0, 60);
 export const money = fmtMoney;
+
+/** 2–5 word topic title for the chat history, in the user's language */
+export async function chatTitle(question: string, answer: string): Promise<string | null> {
+  const r = await streamChat({
+    messages: [
+      { role: 'system', content: 'Write a short title (2–5 words) that names the TOPIC of this conversation, in the language of the user message. No quotes, no emoji, no trailing period, capitalized like a heading.' },
+      { role: 'user', content: `User: ${question.slice(0, 600)}\nAssistant: ${answer.slice(0, 900)}` },
+    ],
+    maxTokens: 400, signal: AbortSignal.timeout(20000),
+  });
+  const t = r.content.replace(/["«»*#\n]/g, ' ').replace(/\s+/g, ' ').trim().replace(/[.。]$/, '');
+  return t ? t.slice(0, 60) : null;
+}
