@@ -154,7 +154,8 @@ fun AiScreen(vm: AppViewModel) {
             when {
                 ai.loadingConv && ai.msgs.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Spinner(20.dp) }
                 ai.msgs.isEmpty() -> Column(Modifier.weight(1f).fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    AiOrb(56.dp)
+                    // The sign-in screen's living market, smaller and dimmed, above the greeting
+                    Box(Modifier.fillMaxWidth(0.82f).height(96.dp)) { MarketScene(Modifier.fillMaxSize(), liveAt = 0.86f, slots = 30, top = 0.06f, bottom = 0.94f, vignette = false, dim = 0.42f) }
                     WaveText(tr("Хуш омадед. Таҳлили савдоро оғоз кунед."), Modifier.padding(top = 22.dp))
                 }
                 else -> LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
@@ -239,7 +240,7 @@ private fun ConvRow(c: ConversationDto, active: Boolean, onClick: () -> Unit) {
  * Агар то охир (>55% паҳно) ё бо суръат (>0.6 px/ms) кашида шавад — нест мешавад; вагарна бо пружина бармегардад.
  */
 @Composable
-private fun SwipeRow(onDelete: () -> Unit, content: @Composable () -> Unit) {
+internal fun SwipeRow(onDelete: (cancel: () -> Unit) -> Unit, shape: androidx.compose.ui.graphics.Shape = androidx.compose.ui.graphics.RectangleShape, content: @Composable () -> Unit) {
     val offset = remember { Animatable(0f) }
     var width by remember { mutableStateOf(1f) }
     var removed by remember { mutableStateOf(false) }
@@ -247,7 +248,7 @@ private fun SwipeRow(onDelete: () -> Unit, content: @Composable () -> Unit) {
     val slop = LocalViewConfiguration.current.touchSlop
     val del by rememberUpdatedState(onDelete)
     val progress = (offset.value / width).coerceIn(0f, 1f)
-    Box(Modifier.fillMaxWidth().clipToBounds().onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }.pointerInput(Unit) {
+    Box(Modifier.fillMaxWidth().clip(shape).onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }.pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             if (removed) return@awaitEachGesture
@@ -275,7 +276,11 @@ private fun SwipeRow(onDelete: () -> Unit, content: @Composable () -> Unit) {
             val x = (start + dx).coerceIn(0f, width)
             if (x > width * 0.55f || (v > 0.6f && x > width * 0.12f)) {
                 removed = true
-                scope.launch { offset.animateTo(width, tween((260 - v * 60).roundToInt().coerceIn(120, 260), easing = FastOutSlowInEasing)); del() }
+                scope.launch {
+                    offset.animateTo(width, tween((260 - v * 60).roundToInt().coerceIn(120, 260), easing = FastOutSlowInEasing))
+                    // cancel() → the row springs back (e.g. the user declined the confirmation)
+                    del { removed = false; scope.launch { offset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)) } }
+                }
             } else scope.launch { offset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)) }
         }
     }) {
@@ -320,7 +325,7 @@ private fun AssistantMsg(m: AiMsg, vm: AppViewModel) {
     val clip = LocalClipboardManager.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         m.status?.let { Row(verticalAlignment = Alignment.CenterVertically) { Spinner(11.dp, C.TextSecondary, 1.2.dp); Text("  $it", style = T.sans(12, color = C.TextSecondary)) } }
-        if (m.pending && m.content.isEmpty() && m.status == null) Row(verticalAlignment = Alignment.CenterVertically) { AiOrb(18.dp); Spacer(Modifier.width(8.dp)); TypingDots() }
+        if (m.pending && m.content.isEmpty() && m.status == null) TypingDots()
         if (m.content.isNotEmpty()) {
             // Smooth progressive reveal: catches up faster when far behind, never jumps
             LaunchedEffect(m) {

@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.journal.app.data.remote.SimilarDto
 import com.journal.app.data.remote.TradeDto
 import com.journal.app.domain.AssetClass
@@ -101,7 +102,16 @@ fun JournalScreen(vm: AppViewModel) {
             } catch (e: Exception) { if (candles.isEmpty()) error = e.message ?: tr("Хатогӣ") }
             loading = false
             if (!live) break
-            delay(30_000)
+            // Between full refreshes the last candle follows the live price every ~2s
+            repeat(7) {
+                delay(2_000)
+                val px = vm.journal.quote(vm.activePair) ?: return@repeat
+                val last = candles.lastOrNull() ?: return@repeat
+                val sec = TF_SEC[vm.timeframe] ?: 900L
+                val now = System.currentTimeMillis() / 1000
+                candles = if (now >= last.time + sec) candles + Candle(last.time + sec * ((now - last.time) / sec), last.close, maxOf(last.close, px), minOf(last.close, px), px)
+                    else candles.dropLast(1) + last.copy(high = maxOf(last.high, px), low = minOf(last.low, px), close = px)
+            }
         }
     }
 
@@ -113,8 +123,16 @@ fun JournalScreen(vm: AppViewModel) {
     var count by remember(trade?.id) { mutableIntStateOf(0) }
     var speed by remember(trade?.id) { mutableIntStateOf(1) }
     var busy by remember(trade?.id) { mutableStateOf(false) }
+    // Smooth replay: frame clock, 4 / 8 / 16 candles per second
     LaunchedEffect(playing, speed, candles.size) {
-        while (playing && count < candles.size) { delay(600L / speed); count++ }
+        var acc = 0f; var last = 0L
+        while (playing && count < candles.size) {
+            androidx.compose.runtime.withFrameMillis { t ->
+                if (last != 0L) acc += (t - last) * speed * 4f / 1000f
+                last = t
+                if (acc >= 1f) { val n = acc.toInt(); acc -= n; count = (count + n).coerceAtMost(candles.size) }
+            }
+        }
         if (count >= candles.size) playing = false
     }
 
@@ -138,7 +156,7 @@ fun JournalScreen(vm: AppViewModel) {
             if (loading && candles.isNotEmpty()) Spinner(12.dp, C.TextMuted, 1.2.dp, Modifier.align(Alignment.BottomStart).padding(start = 28.dp, bottom = 24.dp))
             if (!loading && candles.isEmpty()) Text(error ?: tr("Барои ин давра шамъ нест"), style = T.sans(12, color = C.TextMuted), modifier = Modifier.align(Alignment.Center).padding(24.dp))
             // Fullscreen toggle — top-left inside the plot, never over the price axis
-            Box(Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 6.dp).size(28.dp).clip(RoundedCornerShape(R2.Ctl)).background(C.Canvas.copy(alpha = 0.7f)).tap { vm.chartFullscreen = !fs }, contentAlignment = Alignment.Center) {
+            Box(Modifier.align(Alignment.TopStart).padding(start = 5.dp, top = 5.dp).size(26.dp).clip(RoundedCornerShape(R2.Ctl)).background(C.Canvas.copy(alpha = 0.7f)).tap { vm.chartFullscreen = !fs }, contentAlignment = Alignment.Center) {
                 Icon(if (fs) Ic.Minimize2 else Ic.Maximize2, if (fs) tr("Хурд кардан") else tr("Калон кардан"), tint = C.TextSecondary, modifier = Modifier.size(14.dp))
             }
             if (vm.similarityOpen && trade != null) SimilarityPopup(vm, trade, Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 64.dp))
@@ -243,15 +261,12 @@ private fun MyNotesBlock(vm: AppViewModel, t: TradeDto) {
         }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(tr("Мои заметки"), style = T.sans(13, FontWeight.SemiBold))
-            val parts = buildList {
-                if (t.note.isNotBlank()) add(t.note.lineSequence().first().take(60))
-                if (t.screenshotPaths.isNotEmpty()) add(tr("скриншоты: {n}", "n" to t.screenshotPaths.size))
-            }
-            Text(if (shooting != null) tr("Создаю скриншоты {n}/4", "n" to shooting) else parts.joinToString(" · ").ifBlank { tr("Пусто — нажмите, чтобы записать") }, style = T.sans(11, color = C.TextSecondary), maxLines = 1)
+            // Preview shows only the emotion and tags — the text itself lives in the Notes screen
+            if (shooting != null) Text(tr("Создаю скриншоты {n}/4", "n" to shooting), style = T.sans(11, color = C.TextSecondary), maxLines = 1, modifier = Modifier.padding(top = 2.dp))
             if (emo != null || t.tags.isNotEmpty()) Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 if (emo != null) MoodPill(emo, t.mood!!, small = true)
-                t.tags.take(2).forEach { TagPill(it, small = true) }
-            }
+                t.tags.take(3).forEach { TagPill(it, small = true) }
+            } else if (shooting == null) Text(tr("Пусто — нажмите, чтобы записать"), style = T.sans(11, color = C.TextMuted), modifier = Modifier.padding(top = 2.dp))
         }
         if (shooting != null) Spinner(14.dp) else Icon(Ic.ChevronRight, null, tint = C.TextMuted, modifier = Modifier.size(16.dp))
     }
@@ -268,9 +283,9 @@ private fun ControlStrip(
     fun nav(d: Int) { if (t != null && list.size > 1) { val i = list.indexOfFirst { it.id == t.id }.coerceAtLeast(0); vm.select(list[(i + d + list.size) % list.size].id) } }
     Row(Modifier.fillMaxWidth().height(50.dp).background(C.Surface).hairlineBottom().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         // Pair + <date, BUY/SELL> fade out while replay controls are shown, and come back on pause/stop
+        InstrumentSelector(vm)
         AnimatedVisibility(!replayOn || !playing, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                InstrumentSelector(vm)
                 if (t != null) {
                     IconBtn(Ic.ChevronLeft, tr("Пешина"), size = 15.dp) { nav(1) }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -293,7 +308,7 @@ private fun ControlStrip(
                     }
                     Text(Fmt.money(pnl, true), style = T.mono(11, FontWeight.SemiBold, if (pnl > 0) C.Emerald else if (pnl < 0) C.Danger else C.TextSecondary), modifier = Modifier.padding(end = 4.dp))
                     IconBtn(Ic.StepForward, tr("Қадам"), size = 14.dp) { setReplay(Triple(true, false, (count + 1).coerceAtMost(candles.size))) }
-                    Text("${speed}x", style = T.mono(11, color = C.TextSecondary), modifier = Modifier.padding(horizontal = 4.dp).tap { setSpeed(if (speed == 1) 2 else 1) })
+                    Text("${speed}x", style = T.mono(11, color = C.TextSecondary), modifier = Modifier.padding(horizontal = 4.dp).tap { setSpeed(when (speed) { 1 -> 2; 2 -> 4; else -> 1 }) })
                     IconBtn(Ic.RotateCcw, tr("Аз нав"), size = 14.dp) { setReplay(Triple(false, false, 0)) }
                 }
             }
@@ -331,10 +346,11 @@ private fun MetricGrid(t: TradeDto, dec: Int, livePx: Double?, livePnl: Double?,
 
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.Metric(label: String, v: Double?, f: (Double) -> String, color: androidx.compose.ui.graphics.Color, onTap: (() -> Unit)? = null, big: Boolean = false) {
-    Column(Modifier.weight(1f).surface(R2.Ctl).then(if (onTap != null) Modifier.clickable(onClick = onTap) else Modifier).padding(9.dp)) {
-        Text(label, style = T.sans(10, color = C.TextSecondary), maxLines = 1)
-        if (v == null) Text("—", style = T.mono(12, color = color))
-        else CountUpText(v, f, T.mono(if (big) 13 else 11, if (big) FontWeight.SemiBold else FontWeight.Medium, color), key = label + v)
+    // Fixed height + same text metrics → every box in a row lines up exactly
+    Column(Modifier.weight(1f).height(52.dp).surface(R2.Ctl).then(if (onTap != null) Modifier.clickable(onClick = onTap) else Modifier).padding(horizontal = 9.dp, vertical = 8.dp), verticalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = T.sans(10, color = C.TextSecondary).copy(lineHeight = 12.sp), maxLines = 1)
+        if (v == null) Text("—", style = T.mono(12, color = color).copy(lineHeight = 16.sp))
+        else CountUpText(v, f, T.mono(12, if (big) FontWeight.SemiBold else FontWeight.Medium, color).copy(lineHeight = 16.sp), key = label + v)
     }
 }
 

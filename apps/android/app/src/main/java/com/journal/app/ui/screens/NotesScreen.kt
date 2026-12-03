@@ -120,6 +120,8 @@ fun NotesScreen(vm: AppViewModel) {
     }
     val groups = items.sortedByDescending { it.sort }.groupBy { it.day }.toSortedMap(compareByDescending { it })
     val today = Fmt.todayIso(tz)
+    val scope = rememberCoroutineScope()
+    var confirm by remember { mutableStateOf<Pair<NoteItem, () -> Unit>?>(null) }
     Box(Modifier.fillMaxSize().gridPaper()) {
         if (groups.isEmpty()) Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(56.dp).surface(R2.Card, C.Surface), contentAlignment = Alignment.Center) { Icon(Ic.Notebook, null, tint = C.TextSecondary, modifier = Modifier.size(26.dp)) }
@@ -129,9 +131,11 @@ fun NotesScreen(vm: AppViewModel) {
             groups.forEach { (day, list) ->
                 item(key = "d$day") { DayHeader(day, day == today, list.size) }
                 items(list, key = { when (it) { is TradeItem -> "t" + it.t.id; is FreeItem -> "n" + it.n.id } }) { it ->
+                    SwipeRow(onDelete = { cancel -> confirm = it to cancel }, shape = RoundedCornerShape(R2.Card)) {
                     when (it) {
                         is TradeItem -> NoteCardRow(vm, title = "${it.t.pair}  ${it.t.direction}", sub = Fmt.time(it.t.openedAt, tz), body = it.t.note, mood = it.t.mood, tags = it.t.tags, shots = it.t.screenshotPaths, pnl = if (it.t.status == "CLOSED") it.t.pnl else null) { vm.noteEditor = NoteTarget.Trade(it.t.id) }
                         is FreeItem -> NoteCardRow(vm, title = it.n.title.ifBlank { tr("Заметка") }, sub = it.n.createdAt?.let { c -> Fmt.time(c, tz) } ?: "", body = it.n.body, mood = it.n.mood, tags = it.n.tags, shots = it.n.screenshotPaths, pnl = null) { vm.noteEditor = NoteTarget.Free(it.n) }
+                    }
                     }
                 }
             }
@@ -139,6 +143,25 @@ fun NotesScreen(vm: AppViewModel) {
         // + new note
         Box(Modifier.align(Alignment.BottomEnd).padding(18.dp).size(54.dp).clip(CircleShape).background(C.Emerald).clickable { vm.noteEditor = NoteTarget.Free(null) }, contentAlignment = Alignment.Center) {
             Icon(Ic.PlusBold, tr("Новая заметка"), tint = C.Canvas, modifier = Modifier.size(22.dp))
+        }
+        confirm?.let { (item, cancel) ->
+            BottomSheet({ cancel(); confirm = null }) {
+                Text(tr("Удалить заметку?"), style = T.sans(15, FontWeight.SemiBold))
+                Text(if (item is TradeItem) tr("Текст, эмоция, теги и скриншоты этой сделки будут удалены. Сама сделка останется.") else tr("Заметка и её скриншоты будут удалены без возможности восстановления."), style = T.sans(12, color = C.TextSecondary))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(R2.Ctl)).border(1.dp, C.Hairline, RoundedCornerShape(R2.Ctl)).clickable { cancel(); confirm = null }.padding(vertical = 12.dp), contentAlignment = Alignment.Center) { Text(tr("Отмена"), style = T.sans(13, color = C.TextSecondary)) }
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(R2.Ctl)).background(C.Danger).clickable {
+                        confirm = null
+                        scope.launch {
+                            val ok = when (item) {
+                                is FreeItem -> vm.deleteNote(item.n.id)
+                                is TradeItem -> vm.patchNow(item.t.id, buildJsonObject { put("note", JsonPrimitive("")); put("mood", JsonNull); put("tags", JsonArray(emptyList())); put("screenshot_paths", JsonArray(emptyList())) }, tr("Заметка удалена"))
+                            }
+                            if (!ok) cancel()
+                        }
+                    }.padding(vertical = 12.dp), contentAlignment = Alignment.Center) { Text(tr("Удалить"), style = T.sans(13, FontWeight.SemiBold, C.TextPrimary)) }
+                }
+            }
         }
     }
 }
@@ -241,7 +264,9 @@ fun NoteEditor(vm: AppViewModel, target: NoteTarget) {
     val trade = (target as? NoteTarget.Trade)?.let { tg -> trades.firstOrNull { it.id == tg.id } }
     val free = (target as? NoteTarget.Free)?.note
     if (target is NoteTarget.Trade && trade == null) { LaunchedEffect(Unit) { vm.noteEditor = null }; return }
-    val editable = trade?.let { vm.isEditable(it) || it.isOpen || it.isPending } ?: true
+    // Notes, emotions, tags, discipline and screenshots stay editable for any day (prices stay immutable)
+    val archivedList by vm.archived.collectAsState()
+    val editable = trade?.let { t -> archivedList.none { a -> a.id == t.id } } ?: true
     val key = trade?.id ?: free?.id ?: "new"
 
     var title by remember(key) { mutableStateOf(free?.title ?: "") }
@@ -256,8 +281,11 @@ fun NoteEditor(vm: AppViewModel, target: NoteTarget) {
     var uploading by remember { mutableStateOf(0) }
     var addMood by remember { mutableStateOf(false) }
     var addTag by remember { mutableStateOf(false) }
+    var addRule by remember { mutableStateOf(false) }
+    var replacing by remember { mutableStateOf<String?>(null) }
 
-    val allRules = (tax.filter { it.type == "rule" }.map { it.label } + (trade?.disciplineRules?.map { it.label } ?: emptyList())).distinct()
+    var extraRules by remember(key) { mutableStateOf(listOf<String>()) }
+    val allRules = (tax.filter { it.type == "rule" }.map { it.label } + (trade?.disciplineRules?.map { it.label } ?: emptyList()) + extraRules).distinct()
     val dirty = body != (trade?.note ?: savedNote?.body ?: "") || mood != (trade?.mood ?: savedNote?.mood) || tags != (trade?.tags ?: savedNote?.tags ?: emptyList<String>()) ||
         title != (savedNote?.title ?: "") || shots != (trade?.screenshotPaths ?: savedNote?.screenshotPaths ?: emptyList<String>()) ||
         (trade != null && rules != trade.disciplineRules.filter { it.checked }.map { it.label }.toSet())
@@ -294,6 +322,17 @@ fun NoteEditor(vm: AppViewModel, target: NoteTarget) {
         }
     }
 
+    val replacer = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val old = replacing; replacing = null
+        if (uri == null || old == null) return@rememberLauncherForActivityResult
+        uploading += 1
+        scope.launch {
+            runCatching { vm.api.uploadMedia(trade?.id, compressImage(ctx, uri, crop = true), "image/webp") }
+                .onSuccess { p -> shots = shots.map { if (it == old) p else it } }.onFailure { vm.showToast(it.message ?: tr("Хатогӣ")) }
+            uploading -= 1
+        }
+    }
+
     Column(Modifier.fillMaxSize().gridPaper().windowInsetsPadding(WindowInsets.statusBars).imePadding()) {
         // Top bar
         Row(Modifier.fillMaxWidth().height(52.dp).background(C.Canvas.copy(alpha = 0.92f)).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -318,7 +357,8 @@ fun NoteEditor(vm: AppViewModel, target: NoteTarget) {
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 40.dp)) {
             // ---- 1. Screenshots
-            ShotsBlock(vm, shots, trade?.let { vm.autoShots[it.id] }, uploading, editable, onAdd = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, onRemove = { p -> shots = shots - p })
+            ShotsBlock(vm, shots, trade?.let { vm.autoShots[it.id] }, uploading, editable, onAdd = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, onRemove = { p -> shots = shots - p },
+                onReplace = { p -> replacing = p; replacer.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
 
             // ---- 2. Trade summary
             trade?.let { t -> TradeSummary(t, vm.instrument(t.pair)?.decimals ?: 2) }
@@ -344,7 +384,7 @@ fun NoteEditor(vm: AppViewModel, target: NoteTarget) {
                     }
                 }
                 // ---- 5. Discipline
-                if (trade != null && allRules.isNotEmpty()) Section(tr("Дисциплина"), trailing = "${if (allRules.isEmpty()) 0 else rules.size * 100 / allRules.size}%") {
+                if (trade != null) Section(tr("Дисциплина"), trailing = "${if (allRules.isEmpty()) 0 else rules.size * 100 / allRules.size}%") {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         sortLabels(allRules).forEach { r ->
                             val on = r in rules
@@ -354,6 +394,7 @@ fun NoteEditor(vm: AppViewModel, target: NoteTarget) {
                                 Text(tr(r), style = T.sans(11, color = if (on) C.TextPrimary else C.TextSecondary), modifier = Modifier.padding(start = 5.dp))
                             }
                         }
+                        if (editable) AddPill { addRule = true }
                     }
                 }
                 // ---- 6. Text on the squared paper
@@ -368,6 +409,10 @@ fun NoteEditor(vm: AppViewModel, target: NoteTarget) {
         addMood = false
         Emo.remember(ctx, label, key2)
         scope.launch { val l = vm.addTaxonomy("mood", label); Emo.remember(ctx, l, key2); mood = l }
+    }
+    if (addRule) AddTextSheet(tr("Новое правило"), tr("Например: Вход только по тренду"), onDismiss = { addRule = false }) { v ->
+        addRule = false
+        scope.launch { val l = vm.addTaxonomy("rule", v); extraRules = (extraRules + l).distinct(); rules = rules + l }
     }
     if (addTag) AddTextSheet(tr("Новый тег"), "#Breakout", onDismiss = { addTag = false }) { v ->
         addTag = false
@@ -394,20 +439,35 @@ private fun AddPill(onClick: () -> Unit) {
     }
 }
 
+/** Trade summary: two blocks on top (Entry/Exit, SL/TP) and a wide result block below */
 @Composable
 private fun TradeSummary(t: TradeDto, dec: Int) {
-    Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth().surface(R2.Card).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(tr("Вход → Выход"), style = T.sans(10, color = C.TextMuted))
-            Text("${Fmt.price(t.entryPrice, dec)} → ${Fmt.price(t.exitPrice, dec)}", style = T.mono(12, FontWeight.Medium))
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SumBox(tr("Вход → Выход"), "${Fmt.price(t.entryPrice, dec)}", if (t.exitPrice != null) "→ ${Fmt.price(t.exitPrice, dec)}" else null, Modifier.weight(1f))
+            SumBox("SL / TP", Fmt.price(t.sl, dec), "/ ${Fmt.price(t.tp, dec)}", Modifier.weight(1f), C.Danger, C.Emerald)
         }
-        Column(Modifier.weight(1f)) {
-            Text("SL / TP", style = T.sans(10, color = C.TextMuted))
-            Text("${Fmt.price(t.sl, dec)} / ${Fmt.price(t.tp, dec)}", style = T.mono(12))
+        val tag = when { t.isPending -> "LIMIT"; t.isOpen -> "OPEN"; t.closeReason == "sl" -> "Stop-Loss"; t.closeReason == "tp" -> "Take-Profit"; t.closeReason == "manual" -> tr("Закрыто вручную"); else -> null }
+        val win = t.pnl >= 0
+        Row(Modifier.fillMaxWidth().height(58.dp).clip(RoundedCornerShape(R2.Card)).background(if (t.status == "CLOSED") (if (win) C.Emerald else C.Danger).copy(alpha = 0.07f) else C.Surface)
+            .border(1.dp, if (t.status == "CLOSED") (if (win) C.Emerald else C.Danger).copy(alpha = 0.35f) else C.Hairline, RoundedCornerShape(R2.Card)).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(if (t.status == "CLOSED") (if (win) tr("Прибыль") else tr("Убыток")) else tr("Результат"), style = T.sans(10, color = C.TextMuted))
+                tag?.let { Text(it, style = T.mono(10, color = if (t.isOpen || t.isPending) C.Amber else C.TextSecondary)) }
+            }
+            Text(if (t.status == "CLOSED") Fmt.money(t.pnl, true) else "—", style = T.mono(18, FontWeight.SemiBold, if (t.status != "CLOSED") C.TextMuted else if (win) C.Emerald else C.Danger))
+            if (t.status == "CLOSED") Text("  ${Fmt.rr(t.rr)}", style = T.mono(11, color = C.TextSecondary))
         }
-        Column(horizontalAlignment = Alignment.End) {
-            Text(when { t.isPending -> "LIMIT"; t.isOpen -> "OPEN"; t.closeReason == "sl" -> "SL"; t.closeReason == "tp" -> "TP"; else -> "PnL" }, style = T.mono(10, color = if (t.isOpen || t.isPending) C.Amber else C.TextMuted))
-            Text(if (t.status == "CLOSED") Fmt.money(t.pnl, true) else "—", style = T.mono(13, FontWeight.SemiBold, if (t.pnl >= 0) C.Emerald else C.Danger))
+    }
+}
+
+@Composable
+private fun SumBox(label: String, v1: String, v2: String?, modifier: Modifier, c1: Color = C.TextPrimary, c2: Color = C.TextSecondary) {
+    Column(modifier.height(58.dp).surface(R2.Card).padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = T.sans(10, color = C.TextMuted))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(v1, style = T.mono(13, FontWeight.Medium, c1))
+            v2?.let { Text(" $it", style = T.mono(11, color = c2), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
 }
@@ -415,7 +475,7 @@ private fun TradeSummary(t: TradeDto, dec: Int) {
 /** 16:9 → swipeable full-width strip; 9:16 → row of tall tiles beneath it */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ShotsBlock(vm: AppViewModel, shots: List<String>, autoDone: Int?, uploading: Int, editable: Boolean, onAdd: () -> Unit, onRemove: (String) -> Unit) {
+private fun ShotsBlock(vm: AppViewModel, shots: List<String>, autoDone: Int?, uploading: Int, editable: Boolean, onAdd: () -> Unit, onRemove: (String) -> Unit, onReplace: (String) -> Unit) {
     val urls by signedUrls(vm, shots)
     val portrait = remember { mutableStateMapOf<String, Boolean>() }
     val land = shots.filter { portrait[it] != true }
@@ -429,7 +489,7 @@ private fun ShotsBlock(vm: AppViewModel, shots: List<String>, autoDone: Int?, up
                     Box(Modifier.fillParentMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(R2.Card)).background(C.Surface).border(1.dp, C.Hairline, RoundedCornerShape(R2.Card))) {
                         AsyncImage(urls[s] ?: localOrNull(s), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clickable { (urls[s] ?: localOrNull(s))?.let { vm.lightbox = it } },
                             onSuccess = { r -> val d = r.result.image; if (d.height > d.width) portrait[s] = true })
-                        if (editable) RemoveDot(Modifier.align(Alignment.TopEnd)) { onRemove(s) }
+                        if (editable) Row(Modifier.align(Alignment.TopEnd)) { ReplaceDot { onReplace(s) }; RemoveDot(Modifier) { onRemove(s) } }
                     }
                 }
                 items(pending) {
@@ -449,7 +509,7 @@ private fun ShotsBlock(vm: AppViewModel, shots: List<String>, autoDone: Int?, up
             items(port, key = { "p$it" }) { s ->
                 Box(Modifier.height(170.dp).aspectRatio(9f / 16f).clip(RoundedCornerShape(R2.Card)).background(C.Surface).border(1.dp, C.Hairline, RoundedCornerShape(R2.Card))) {
                     AsyncImage(urls[s] ?: localOrNull(s), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clickable { (urls[s] ?: localOrNull(s))?.let { vm.lightbox = it } })
-                    if (editable) RemoveDot(Modifier.align(Alignment.TopEnd)) { onRemove(s) }
+                    if (editable) Row(Modifier.align(Alignment.TopEnd)) { ReplaceDot { onReplace(s) }; RemoveDot(Modifier) { onRemove(s) } }
                 }
             }
         }
@@ -458,6 +518,13 @@ private fun ShotsBlock(vm: AppViewModel, shots: List<String>, autoDone: Int?, up
             Text(tr("Скриншот"), style = T.sans(12, color = C.TextSecondary), modifier = Modifier.padding(start = 6.dp))
             Text("  16:9 · 9:16", style = T.mono(9, color = C.TextMuted))
         }
+    }
+}
+
+@Composable
+private fun ReplaceDot(onClick: () -> Unit) {
+    Box(Modifier.padding(top = 8.dp).size(24.dp).clip(CircleShape).background(C.Canvas.copy(alpha = 0.78f)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(Ic.RotateCcw, tr("Заменить"), tint = C.TextPrimary, modifier = Modifier.size(12.dp))
     }
 }
 

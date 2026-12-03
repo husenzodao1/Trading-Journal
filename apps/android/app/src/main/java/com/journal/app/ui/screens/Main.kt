@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalOverscrollConfiguration
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -150,9 +151,15 @@ private fun Header(vm: AppViewModel) {
     Box(Modifier.fillMaxWidth().height(52.dp).background(C.Surface).hairlineBottom().padding(horizontal = 12.dp)) {
         Box(Modifier.align(Alignment.CenterStart).padding(4.dp).tap { vm.drawerOpen = !vm.drawerOpen }) { SidebarIcon(vm.drawerOpen) }
         // Current balance — exactly in the centre of the header
-        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            com.journal.app.ui.components.CountUpText(balance, { Fmt.money(it) }, T.mono(16, FontWeight.SemiBold), key = balance)
-            Text(if (live > 0) tr("Баланс · открыто {n}", "n" to live) else tr("Баланс"), style = T.sans(9, color = C.TextMuted))
+        Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
+            // Minimal green wallet mark next to the balance
+            Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(C.Emerald.copy(alpha = 0.08f)).border(1.dp, C.Emerald.copy(alpha = 0.35f), RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
+                Icon(Ic.Wallet, null, tint = C.Emerald, modifier = Modifier.size(16.dp))
+            }
+            Column(Modifier.padding(start = 9.dp)) {
+                com.journal.app.ui.components.CountUpText(balance, { Fmt.money(it) }, T.mono(16, FontWeight.SemiBold), key = balance)
+                Text(if (live > 0) tr("Баланс · открыто {n}", "n" to live) else tr("Баланс"), style = T.sans(9, color = C.TextMuted))
+            }
         }
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(Ic.Settings, tr("Танзимот")) { vm.settingsOpen = true }
@@ -166,7 +173,7 @@ private fun Header(vm: AppViewModel) {
 
 @Composable
 private fun BottomNav(vm: AppViewModel) {
-    val items = listOf(Screen.Journal to Ic.CandlestickChart, Screen.Dashboard to Ic.BarChart2, Screen.Calendar to Ic.Calendar, Screen.Notes to Ic.Notebook, Screen.Ai to Ic.Sparkles)
+    val items = listOf(Screen.Journal to Ic.CandlestickChart, Screen.Dashboard to Ic.BarChart2, Screen.Notes to Ic.Notebook, Screen.Calendar to Ic.Calendar, Screen.Ai to Ic.Sparkles)
     val labels = mapOf(Screen.Journal to tr("График"), Screen.Dashboard to tr("Дашборд"), Screen.Calendar to tr("Тақвим"), Screen.Notes to tr("Заметки"), Screen.Ai to "AI")
     BoxWithConstraints(Modifier.fillMaxWidth().background(C.Canvas).windowInsetsPadding(WindowInsets.navigationBars)) {
         val cell = maxWidth / items.size
@@ -175,7 +182,7 @@ private fun BottomNav(vm: AppViewModel) {
         Row(Modifier.fillMaxWidth().height(56.dp)) {
             items.forEach { (s, icon) ->
                 Box(Modifier.weight(1f).fillMaxSize().tap { vm.go(s) }, contentAlignment = Alignment.Center) {
-                    Icon(icon, labels[s], tint = if (vm.screen == s) C.Emerald else C.NavIdle, modifier = Modifier.size(21.dp))
+                    Icon(icon, labels[s], tint = if (vm.screen == s) C.Emerald else C.NavIdle, modifier = Modifier.size(if (s == Screen.Notes) 25.dp else 21.dp))
                 }
             }
         }

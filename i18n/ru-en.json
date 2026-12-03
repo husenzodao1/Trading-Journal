@@ -282,5 +282,13 @@
 "Не удалось прочитать изображение": "Could not read the image",
 "Войдите через Google": "Sign in with Google",
 "Нет доступа к этому журналу": "No access to this journal",
-"Неверное поле": "Invalid field"
+"Неверное поле": "Invalid field",
+"Закрыто вручную": "Closed manually",
+"Заменить": "Replace",
+"Заметка и её скриншоты будут удалены без возможности восстановления.": "The note and its screenshots will be deleted permanently.",
+"Заметка удалена": "Note deleted",
+"Например: Вход только по тренду": "For example: Enter only with the trend",
+"Новое правило": "New rule",
+"Текст, эмоция, теги и скриншоты этой сделки будут удалены. Сама сделка останется.": "The text, emotion, tags and screenshots of this trade will be removed. The trade itself stays.",
+"Удалить заметку?": "Delete note?"
 }

@@ -42,6 +42,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.pow
 
 @Serializable
 data class ChartTrade(val direction: String, val entry: Double, val exit: Double?, val sl: Double?, val tp: Double?, val pnl: Double, val openedAt: Long, val closedAt: Long?, val pending: Boolean = false)
@@ -71,7 +72,23 @@ fun NativeChart(
     val tapSlop = with(density) { 6.dp.toPx() }
     val edge = with(density) { 20.dp.toPx() }
     val lineHit = with(density) { 14.dp.toPx() }
-    val data = if (visible != null) candles.take(visible.coerceIn(1, candles.size)) else candles
+    val raw = if (visible != null) candles.take(visible.coerceIn(1, candles.size)) else candles
+    // Live tick: the last candle glides to the new price instead of jumping
+    val lastAnim = remember { androidx.compose.animation.core.Animatable(0f) }
+    val target = raw.lastOrNull()?.close ?: 0.0
+    var base by remember { androidx.compose.runtime.mutableDoubleStateOf(target) }
+    var goal by remember { androidx.compose.runtime.mutableDoubleStateOf(target) }
+    LaunchedEffect(target, raw.lastOrNull()?.time) {
+        val same = abs(goal - target) < 1e-12
+        if (!same) {
+            base = if (raw.size == candles.size && visible == null) base + (goal - base) * lastAnim.value else target
+            goal = target; lastAnim.snapTo(0f); lastAnim.animateTo(1f, androidx.compose.animation.core.tween(450))
+        }
+    }
+    val data = if (raw.isNotEmpty() && visible == null && lastAnim.isRunning) {
+        val c = raw.last(); val v = base + (goal - base) * lastAnim.value
+        raw.dropLast(1) + c.copy(close = v, high = max(c.high, v), low = min(c.low, v))
+    } else raw
     val dataNow by rememberUpdatedState(data)
     val tradeNow by rememberUpdatedState(trade)
     val pendingNow by rememberUpdatedState(pending)
@@ -98,7 +115,7 @@ fun NativeChart(
                 val onAxis = down.position.x > size.width - axisW
                 val t0 = System.currentTimeMillis()
                 var moved = 0f; var dragging = false; var pinch = false
-                var lastDx = 0f; var lastDy = 0f
+                var lastDx = 0f; var lastDy = 0f; var axis = 0 // pinch axis: 1 = time, 2 = price (locked at start)
                 while (true) {
                     val ev = awaitPointerEvent()
                     val pressed = ev.changes.filter { it.pressed }
@@ -109,8 +126,10 @@ fun NativeChart(
                     if (pressed.size >= 2) {
                         val a = pressed[0].position; val b = pressed[1].position
                         val dx = abs(a.x - b.x); val dy = abs(a.y - b.y)
-                        if (pinch && lastDx > 24f && dx > 24f) barsVisible = (barsVisible * lastDx / dx).coerceIn(12f, max(30f, dataNow.size + 10f))
-                        if (pinch && lastDy > 24f && dy > 24f) yScale = (yScale * lastDy / dy).coerceIn(0.15f, 8f)
+                        // Like TradingView: one axis per pinch (by finger orientation), damped for a physical feel
+                        if (axis == 0) axis = if (dx >= dy) 1 else 2
+                        if (pinch && axis == 1 && lastDx > 24f && dx > 24f) barsVisible = (barsVisible * (lastDx / dx).toDouble().pow(0.8).toFloat()).coerceIn(12f, max(30f, dataNow.size + 10f))
+                        if (pinch && axis == 2 && lastDy > 24f && dy > 24f) yScale = (yScale * (lastDy / dy).toDouble().pow(0.8).toFloat()).coerceIn(0.15f, 8f)
                         lastDx = dx; lastDy = dy; pinch = true
                         ev.changes.forEach { it.consume() }
                         continue
@@ -120,7 +139,7 @@ fun NativeChart(
                     moved += abs(d.x) + abs(d.y)
                     if (!dragging && hypot(ch.position.x - down.position.x, ch.position.y - down.position.y) > slop) dragging = true
                     if (dragging && !pinch) {
-                        if (onAxis) yScale = (yScale * exp(d.y / plotH * 1.6f)).coerceIn(0.15f, 8f)
+                        if (onAxis) yScale = (yScale * exp(d.y / plotH * 1.1f)).coerceIn(0.15f, 8f)
                         else {
                             rightIdx = (rightIdx - d.x / barW).coerceIn(min(barsVisible / 3f, dataNow.size - 1f), dataNow.size - 1f + barsVisible * 0.5f)
                             yShift = (yShift + d.y / plotH * yScale).coerceIn(-6f, 6f)

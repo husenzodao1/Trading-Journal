@@ -14,7 +14,11 @@ import java.io.ByteArrayOutputStream
  * so every screenshot fits the note blocks precisely.
  */
 suspend fun compressImage(ctx: Context, uri: Uri, crop: Boolean = false): ByteArray = withContext(Dispatchers.IO) {
-    val src = ctx.contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it) } ?: error(com.journal.app.i18n.tr("Не удалось прочитать изображение"))
+    // Any image type (JPEG, PNG, WEBP, HEIC, GIF…); ImageDecoder also applies EXIF rotation
+    val src = (if (Build.VERSION.SDK_INT >= 28) runCatching {
+        android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(ctx.contentResolver, uri)) { d, _, _ -> d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE }
+    }.getOrNull() else null)
+        ?: ctx.contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it) } ?: error(com.journal.app.i18n.tr("Не удалось прочитать изображение"))
     val cropped = if (!crop) src else {
         val land = src.width >= src.height
         val (rw, rh) = if (land) 16 to 9 else 9 to 16

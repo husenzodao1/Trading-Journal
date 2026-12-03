@@ -131,7 +131,7 @@ private class Bar(val o: Double, var h: Double, var l: Double, var c: Double)
  * glides left; volatility clusters (calm ↔ bursts) like a real market. Edges dissolve into the background.
  */
 @Composable
-private fun MarketScene(modifier: Modifier) {
+internal fun MarketScene(modifier: Modifier, liveAt: Float = 0.74f, slots: Int = 46, top: Float = 0.30f, bottom: Float = 0.80f, vignette: Boolean = true, dim: Float = 1f) {
     val rnd = remember { Random(System.nanoTime()) }
     val bars = remember { ArrayList<Bar>() }
     var vol by remember { mutableStateOf(1.0) }
@@ -179,9 +179,11 @@ private fun MarketScene(modifier: Modifier) {
     }
     Canvas(modifier) {
         if (frame < 0L) return@Canvas // re-draw on every animation frame
-        val n = 60f
-        val bw = size.width / n
-        val top = size.height * 0.30f; val bot = size.height * 0.80f
+        // The live candle is born at `liveAt` of the width (not hidden at the right edge)
+        val right = size.width * liveAt
+        val bw = right / slots
+        val n = slots.toFloat()
+        val top = size.height * top; val bot = size.height * bottom
         val span = (hi - lo).coerceAtLeast(1e-6) * 1.15; val mid = (hi + lo) / 2
         fun y(v: Double) = (bot - (v - (mid - span / 2)) / span * (bot - top)).toFloat()
         // faint grid
@@ -189,12 +191,12 @@ private fun MarketScene(modifier: Modifier) {
         val shift = phase * bw
         val list = bars.takeLast(n.toInt() + 2)
         list.forEachIndexed { i, b ->
-            val x = size.width - (list.size - 1 - i) * bw - bw * 0.5f - shift + bw
+            val x = right - (list.size - 1 - i) * bw - bw * 0.5f - shift + bw
             if (x < -bw || x > size.width + bw) return@forEachIndexed
             val up = b.c >= b.o
             val col = if (up) C.Emerald else C.Danger
-            val edge = (min(x, size.width - x) / (size.width * 0.18f)).coerceIn(0f, 1f) // dissolve at the edges
-            val a = 0.25f + 0.75f * edge
+            val edge = (x / (size.width * 0.22f)).coerceIn(0f, 1f) // dissolve into the left edge
+            val a = (0.2f + 0.8f * edge) * dim
             drawLine(col.copy(alpha = a * 0.9f), Offset(x, y(b.h)), Offset(x, y(b.l)), max(1.2f, bw * 0.08f))
             val t = y(max(b.o, b.c)); val bt = y(min(b.o, b.c))
             drawRect(col.copy(alpha = a), Offset(x - bw * 0.3f, t), Size(bw * 0.6f, max(1.5f, bt - t)))
@@ -202,11 +204,14 @@ private fun MarketScene(modifier: Modifier) {
         // live price line
         val lastC = bars.last().c
         val ly = y(lastC)
-        drawLine(C.Emerald.copy(alpha = 0.35f), Offset(0f, ly), Offset(size.width, ly), 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 7f)))
-        drawCircle(C.Emerald, 3.2f * density, Offset(size.width - bw * 0.5f, ly))
-        drawCircle(C.Emerald.copy(alpha = 0.18f), (6f + 4f * phase) * density, Offset(size.width - bw * 0.5f, ly))
+        drawLine(C.Emerald.copy(alpha = 0.30f * dim), Offset(0f, ly), Offset(size.width, ly), 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 7f)))
+        val lx = right + bw * 0.5f - shift
+        drawCircle(C.Emerald.copy(alpha = dim), 3.2f * density, Offset(lx, ly))
+        drawCircle(C.Emerald.copy(alpha = 0.18f * dim), (6f + 4f * phase) * density, Offset(lx, ly))
         // vertical vignette so the tape melts into the canvas (no box)
+        if (vignette) {
         drawRect(Brush.verticalGradient(listOf(C.Canvas, Color.Transparent), startY = 0f, endY = top + 40f))
         drawRect(Brush.verticalGradient(listOf(Color.Transparent, C.Canvas), startY = bot - 30f, endY = size.height * 0.92f))
+        }
     }
 }

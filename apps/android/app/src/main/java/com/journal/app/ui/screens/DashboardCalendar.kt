@@ -87,10 +87,6 @@ fun DashboardScreen(vm: AppViewModel) {
     val guard = if (used >= 1) C.Danger else if (used >= 0.6) C.Amber else C.Emerald
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("Баланси ҷорӣ"), style = T.sans(11, color = C.TextSecondary), modifier = Modifier.weight(1f))
-            CountUpText(balance, { Fmt.money(it) }, T.mono(17, FontWeight.SemiBold), key = balance)
-        }
         Column(Modifier.fillMaxWidth().surface().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Ic.ShieldAlert, null, tint = guard, modifier = Modifier.size(16.dp))
@@ -113,27 +109,85 @@ fun DashboardScreen(vm: AppViewModel) {
             SectionHeader(tr("Рушди капитал"), vm.activePair)
             EquityCurve(list.sortedBy { Fmt.epoch(it.opened) }, manual, tz)
         }
+        val sorted4 = list.sortedBy { Fmt.epoch(it.opened) }
         Column(Modifier.fillMaxWidth().surface().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SectionHeader(tr("Сессияҳои савдо"), "WR / PnL")
-            Session.entries.forEach { s -> val g = list.filter { it.session == s.name }; BarRow(tr(s.label), g.map { it.pnl }) }
+            var chart by remember { mutableStateOf(false) }
+            HeaderWithToggle(tr("Сессияҳои савдо"), chart) { chart = it }
+            val groups = Session.entries.map { s -> tr(s.label) to sorted4.filter { it.session == s.name } }
+            if (chart) GroupLines(groups, tz) else groups.forEach { (l, g) -> BarRow(l, g.map { it.pnl }) }
         }
         Column(Modifier.fillMaxWidth().surface().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val full = list.filter { it.disc >= 100 }; val broken = list.filter { it.disc < 100 }
-            SectionHeader(tr("Таъсири интизом"), "${if (list.isEmpty()) 0 else list.sumOf { it.disc } / list.size}%")
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { DiscBox(tr("100% риоя"), full.map { it.pnl }, Modifier.weight(1f)); DiscBox(tr("Вайронкунӣ"), broken.map { it.pnl }, Modifier.weight(1f)) }
+            var chart by remember { mutableStateOf(false) }
+            HeaderWithToggle(tr("Таъсири интизом"), chart, "${if (list.isEmpty()) 0 else list.sumOf { it.disc } / list.size}%") { chart = it }
+            if (chart) GroupLines(listOf(tr("100% риоя") to sorted4.filter { it.disc >= 100 }, tr("Вайронкунӣ") to sorted4.filter { it.disc < 100 }), tz)
+            else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { DiscBox(tr("100% риоя"), full.map { it.pnl }, Modifier.weight(1f)); DiscBox(tr("Вайронкунӣ"), broken.map { it.pnl }, Modifier.weight(1f)) }
             Text(tr("Беҳтарин тегҳо"), style = T.sans(11, color = C.TextSecondary), modifier = Modifier.padding(top = 4.dp))
             val tags = list.flatMap { r -> r.tags.map { it to r.pnl } }.groupBy({ it.first }, { it.second }).entries.sortedByDescending { it.value.sum() }
             if (tags.isEmpty()) Text(tr("Ҳанӯз маълумот нест"), style = T.sans(11, color = C.TextMuted))
             Collapsible(tags.size) { n -> tags.take(n).forEach { (tag, p) -> BarRow(tag, p, mono = true) } }
         }
         Column(Modifier.fillMaxWidth().surface().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SectionHeader(tr("Ҳолати равонӣ"), "WR / PnL")
-            val moods = list.filter { it.mood != null }.groupBy { it.mood!! }
+            var chart by remember { mutableStateOf(false) }
+            HeaderWithToggle(tr("Ҳолати равонӣ"), chart) { chart = it }
+            val moods = sorted4.filter { it.mood != null }.groupBy { it.mood!! }
             if (moods.isEmpty()) Text(tr("Ҳанӯз маълумот нест"), style = T.sans(11, color = C.TextMuted))
             val sorted = moods.entries.sortedByDescending { it.value.sumOf { r -> r.pnl } }
-            Collapsible(sorted.size) { n -> sorted.take(n).forEach { (m, rs) -> BarRow(tr(m), rs.map { it.pnl }) } }
+            if (chart) GroupLines(sorted.map { tr(it.key) to it.value }, tz)
+            else Collapsible(sorted.size) { n -> sorted.take(n).forEach { (m, rs) -> BarRow(tr(m), rs.map { it.pnl }) } }
         }
         if (offloaded.isNotEmpty()) Text(tr("Омор {n} савдои архивии телефонро низ дар бар мегирад", "n" to offloaded.size), style = T.sans(10, color = C.TextMuted), modifier = Modifier.align(Alignment.CenterHorizontally))
+    }
+}
+
+/** Section title + a tiny list/chart switch */
+@Composable
+private fun HeaderWithToggle(title: String, chart: Boolean, trailing: String? = null, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = T.sans(12, FontWeight.SemiBold), modifier = Modifier.weight(1f))
+        trailing?.let { Text(it, style = T.mono(10, color = C.TextMuted), modifier = Modifier.padding(end = 8.dp)) }
+        Row(Modifier.clip(RoundedCornerShape(R2.Pill)).background(C.Canvas).border(1.dp, C.Hairline, RoundedCornerShape(R2.Pill)).padding(2.dp)) {
+            listOf(false to Ic.ListRows, true to Ic.LineChart).forEach { (v, icon) ->
+                val on = chart == v
+                Box(Modifier.size(26.dp, 20.dp).clip(RoundedCornerShape(4.dp)).background(if (on) C.Elevated else C.Canvas).clickable { onChange(v) }, contentAlignment = Alignment.Center) {
+                    Icon(icon, null, tint = if (on) C.Emerald else C.TextMuted, modifier = Modifier.size(12.dp))
+                }
+            }
+        }
+    }
+}
+
+private val LINE_COLORS = listOf(C.Emerald, androidx.compose.ui.graphics.Color(0xFF6E8BFF), C.Amber, C.Danger, androidx.compose.ui.graphics.Color(0xFFB07CFF), androidx.compose.ui.graphics.Color(0xFF4FC3D9), androidx.compose.ui.graphics.Color(0xFFE88AC0), androidx.compose.ui.graphics.Color(0xFF9AA0AB))
+
+/** Cumulative PnL per group over time — one coloured line each, legend dots underneath */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun GroupLines(groups: List<Pair<String, List<Row4>>>, tz: String) {
+    val nonEmpty = groups.filter { it.second.isNotEmpty() }.take(LINE_COLORS.size)
+    if (nonEmpty.isEmpty()) { Text(tr("Ҳанӯз маълумот нест"), style = T.sans(11, color = C.TextMuted)); return }
+    val t0 = nonEmpty.minOf { g -> g.second.minOf { Fmt.epoch(it.opened) } }
+    val t1 = nonEmpty.maxOf { g -> g.second.maxOf { Fmt.epoch(it.opened) } }.coerceAtLeast(t0 + 1)
+    val series = nonEmpty.map { (_, rs) -> listOf(t0 to 0.0) + rs.runningFold(0.0) { a, r -> a + r.pnl }.drop(1).zip(rs.map { Fmt.epoch(it.opened) }) { v, t -> t to v } }
+    val lo = minOf(0.0, series.minOf { s -> s.minOf { it.second } }); val hi = maxOf(0.0, series.maxOf { s -> s.maxOf { it.second } })
+    val span = (hi - lo).takeIf { it > 0 } ?: 1.0
+    Canvas(Modifier.fillMaxWidth().height(150.dp)) {
+        fun x(t: Long) = ((t - t0).toFloat() / (t1 - t0)) * size.width
+        fun y(v: Double) = (size.height * (1 - (v - lo + span * 0.08) / (span * 1.16))).toFloat()
+        drawLine(C.Active, Offset(0f, y(0.0)), Offset(size.width, y(0.0)), 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
+        series.forEachIndexed { i, s ->
+            val p = Path(); s.forEachIndexed { k, (t, v) -> if (k == 0) p.moveTo(x(t), y(v)) else { p.lineTo(x(t), y(s[k - 1].second)); p.lineTo(x(t), y(v)) } }
+            drawPath(p, LINE_COLORS[i], style = Stroke(1.6.dp.toPx()))
+            s.lastOrNull()?.let { (t, v) -> drawCircle(LINE_COLORS[i], 3.dp.toPx(), Offset(x(t), y(v))) }
+        }
+    }
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        nonEmpty.forEachIndexed { i, (name, rs) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(LINE_COLORS[i]))
+                Text("  $name", style = T.sans(11, color = C.TextSecondary))
+                Text("  ${Fmt.money(rs.sumOf { it.pnl }, true)}", style = T.mono(10, color = if (rs.sumOf { it.pnl } >= 0) C.Emerald else C.Danger))
+            }
+        }
     }
 }
 
